@@ -1,0 +1,64 @@
+#!/bin/bash
+# Installs the GPU Direct3D pack as the steam user: Mesa's PanVK (Vulkan on the Mali-G31) and a DXVK-Sarek build, so D3D10/11 games render on the GPU instead
+# of llvmpipe. The pack goes to ~/.local/share/mdeck/gpu-d3d, and its DLLs replace the ones of the pinned Proton's dxvk-sarek directory. Both steps are
+# repeated whenever the pack version or the Proton tool changes; with nothing to do it exits at once.
+#   mdeck-install-gpu-d3d          download if needed, then overlay the DLLs
+#   mdeck-install-gpu-d3d --check  exit 0 when the pack is installed (used by run-steam.sh)
+# Prints "@@ <percent> <text>" progress lines for the setup window. Gives up quietly without network so Steam still starts.
+set -eu
+. "${MDECK_GPU_D3D_CONF:-/usr/local/share/mdeck/gpu-d3d.conf}"
+dest=${MDECK_GPU_D3D_DIR:-$HOME/.local/share/mdeck/gpu-d3d}
+tools=${MDECK_COMPAT_TOOLS:-$HOME/.local/share/Steam/compatibilitytools.d}
+
+installed() { [ "$(cat "$dest/VERSION" 2>/dev/null)" = "$GPU_D3D_VERSION" ] && [ -f "$dest/icd.json" ]; }
+
+if [ "${1:-}" = --check ]; then installed; exit; fi
+
+if ! installed; then
+  file=$HOME/.cache/mdeck-gpu-d3d-$GPU_D3D_VERSION.tar.xz
+  mkdir -p "$HOME/.cache"
+  echo "@@ 20 Downloading GPU Direct3D support"
+  for attempt in 1 2 3; do
+    echo "$GPU_D3D_SHA256  $file" | sha256sum -c --quiet 2>/dev/null && break
+    case $GPU_D3D_URL in
+      file://*) cp "${GPU_D3D_URL#file://}" "$file" ;;
+      *)
+        curl -fsI --max-time 15 https://github.com -o /dev/null || { echo "no network for the GPU Direct3D download"; exit 1; }
+        curl -fsSL --retry 5 --retry-all-errors -C - -o "$file" "$GPU_D3D_URL" || { sleep 5; rm -f "$file"; }
+        ;;
+    esac
+  done
+  echo "$GPU_D3D_SHA256  $file" | sha256sum -c --quiet || { echo "the GPU Direct3D download failed its checksum"; rm -f "$file"; exit 1; }
+  echo "@@ 70 Unpacking GPU Direct3D support"
+  rm -rf "$dest.part"
+  mkdir -p "$dest.part"
+  tar -xJf "$file" -C "$dest.part" --strip-components=1
+  sed "s#@DIR@#$dest#" "$dest.part/panvk/icd.json.in" >"$dest.part/icd.json"
+  echo "$GPU_D3D_VERSION" >"$dest.part/VERSION"
+  rm -rf "$dest.old"
+  [ ! -e "$dest" ] || mv "$dest" "$dest.old"
+  mv "$dest.part" "$dest"
+  rm -rf "$dest.old" "$file"
+  echo "== installed GPU Direct3D $GPU_D3D_VERSION"
+fi
+
+# Proton keeps DXVK-Sarek per CPU flavour: i386-windows for 32-bit games, aarch64-windows (and x86_64-windows) for 64-bit ones. A 64-bit game imports the
+# aarch64-windows copy, which only loads there if it is an ARM64X image (a plain ARM64 build fails with c000007b), so it gets the x86_64 build, which FEX
+# runs emulated.
+for tool in "$tools"/proton-armv8-*; do
+  sarek=$tool/files/lib/wine/dxvk-sarek
+  [ -d "$sarek" ] || continue
+  stamp=$sarek/.mdeck-gpu-d3d
+  [ "$(cat "$stamp" 2>/dev/null)" = "$GPU_D3D_VERSION" ] && continue
+  for pair in x32:i386-windows x64:x86_64-windows x64:aarch64-windows; do
+    src=$dest/sarek/${pair%%:*}
+    target=$sarek/${pair##*:}
+    [ -d "$src" ] && [ -d "$target" ] || continue
+    for dll in "$src"/*.dll; do
+      rm -f "$target/$(basename "$dll")"
+      install -m 555 "$dll" "$target/"
+    done
+  done
+  echo "$GPU_D3D_VERSION" >"$stamp"
+  echo "== DXVK-Sarek of $(basename "$tool") replaced"
+done

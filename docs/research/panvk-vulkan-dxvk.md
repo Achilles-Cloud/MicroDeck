@@ -54,6 +54,8 @@ Vulkan 1.0.354 from the system Mesa 26.1.6. Needs `XAUTHORITY` for vulkaninfo's 
 | `robustBufferAccess`, `fullDrawIndexUint32`, `independentBlend`, `depthClamp`, `depthBiasClamp`, `samplerAnisotropy`, `occlusionQueryPrecise`, `textureCompressionBC`, `shaderDrawParameters` | yes |
 | `VK_EXT_custom_border_color`, `VK_EXT_depth_clip_enable`, extended dynamic state 1-3, `VK_KHR_dynamic_rendering`, timeline semaphores, `synchronization2`, `push_descriptor`, `VK_EXT_memory_budget` | yes |
 
+**Superseded (2026-11-28):** the conclusion below, that no DXVK version can run here, is wrong for DXVK 1.x. See "DXVK-Sarek runs on PanVK" at the end of this section.
+
 DXVK treats geometry shaders, `shaderClipDistance`/`shaderCullDistance` and `fillModeNonSolid` as required features (it also wants
 robustness2 `nullDescriptor` and transform feedback for D3D10/11), so it will not create a device here, with any version from 1.x
 to 2.x. Stage (2) therefore ends in "blocked by hardware features, not by the driver version"; the only way around would be to emulate
@@ -65,6 +67,27 @@ GL speed of the two builds (`glxgears`, `vblank_mode=0`, 5 s samples, alternatin
 2400 FPS, our 26.3.1 prefix 1200-1350 FPS, same renderer string (`Mali-G31 MC1 (Panfrost)`, GL 3.1). So the newer Mesa is not faster out of
 the box; our cross build (`-Dbuildtype=release`, no CPU tuning, no LTO) is slower than Debian's. Do not replace the system GL with this prefix;
 if the prefix is ever to ship for PanVK, build it with Debian's flags (`-O2`, `-mcpu=cortex-a53`, LTO) and compare again.
+
+## DXVK-Sarek runs on PanVK (2026-11-28, RG40XX-H, Mesa 26.3.1, `tools/dxvk`, `tools/vktest`)
+Order of what was tried, and what each step showed:
+1. A DXVK 2.7.1 build (commit 4ea31ab, mingw) with `checkDeviceCompatibility()` made tolerant (`tools/dxvk/panvk.patch`) creates its device on the G31
+   (`Found device: Mali-G31 MC1 (panvk 26.3.1)`), the swapchain, and 80 shaders compile; then every window stays black. `dxvk-queue` sits in
+   `drm_syncobj_array_wait_timeout` and dmesg fills with `panfrost 1800000.gpu: js fault, js=1, status=DATA_INVALID_FAULT`, `Unhandled Page fault ... VA 0x0` (always a
+   write, `TRANSLATION_FAULT_2`) and `gpu sched timeout`. The faults start at the first frame of both a D3D11 (Unity) and a D3D9 game, so they come from DXVK itself.
+2. The driver is not at fault: `tools/vktest` (offscreen render, headless) gives the same pixels on PanVK and lavapipe, and `vkcube` shows its textured cube
+   on the panel through X11 (windowed and at 640x480 with the harmless `Present-flip: Import BO failed` warning in Xorg's log).
+3. None of these changed the faults: disabling present id/wait and swapchain maintenance, Graphics Pipeline Libraries, every optional extension DXVK lists
+   (`DXVK_DISABLE_FEATURES` in the patch), `PANVK_DEBUG=noafbc`, `copy_gfx`, and completing D3D timestamp queries on the CPU (the queue has `timestampValidBits=0`).
+4. What the G31 lacks and 2.7 builds on: update-after-bind descriptors (`maxPerStageDescriptorUpdateAfterBind*` all 0), more than 128 samplers per stage (DXVK
+   2.7 keeps every sampler in one large set), `nullDescriptor` and `robustBufferAccess2`. A relaxed feature check only hides the problem.
+5. **DXVK-Sarek v1.14.1** (Proton's `extras/dxvk-sarek` pin, 0c0e8f6f; per-pipeline descriptor sets, Vulkan 1.1 level) built from source with the same mingw gcc as
+   step 1 runs: Geometry Wars (D3D9) renders its title menu, 8-Bit Bayonetta (D3D11) its title, a round and the game-over screen at about 30 FPS. The clang build
+   that Proton ships crashes in 32-bit code under FEX (`wow64` page fault), so the build matters.
+6. Proton copies DXVK from `i386-windows` (into syswow64, for 32-bit games) and `aarch64-windows` (into system32, for 64-bit ones). A pure ARM64 build made with llvm-mingw
+   fails to load into an x64 game (`c000007b`): Proton's own aarch64 DLLs are ARM64X images (`.hexpthk`, `.a64xrm` sections). The x86_64 mingw build placed in the
+   aarch64-windows slot loads (FEX runs it) and Vampire Survivors creates a D3D11 feature level 11.1 device on the Mali. A native ARM64X build is the open improvement.
+How it ships: docs/games.md, "GPU Direct3D pack". Remaining: `IMPRECISE_FAULT` job faults while a game loads (harmless so far), DXVK's HUD shows no FPS number, no
+frame-time comparison against WineD3D for Direct3D 9 games yet, a native ARM64X build for 64-bit games, and Vampire Survivors itself (OOM-killed at 1 GB after the device is created).
 
 ## Hardware expansion
 RK3326 (A35/G31) and RK3566 (A55/G52) share Bifrost, so userspace GPU work carries over (core counts and bandwidth differ).

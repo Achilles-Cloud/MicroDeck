@@ -137,8 +137,8 @@ def installed_apps():
 
 # Direct3D 11 games. The session runs Proton with WineD3D by default (Direct3D 9 on the GPU through Panfrost's OpenGL), which cannot create a
 # Direct3D 11 device: Unity then reports "error initializing player" (an older Unity falls back to Direct3D 9, a newer one has no fallback). DXVK
-# (PROTON_USE_WINED3D=0, Vulkan on llvmpipe) can, slowly. A game whose programs ask for D3D11CreateDevice gets that in its launch options, once,
-# unless it already has launch options of its own.
+# (PROTON_USE_WINED3D=0) can: on the GPU through PanVK once mdeck-install-gpu-d3d has run, on llvmpipe (slowly) before. A game whose programs ask
+# for D3D11CreateDevice gets that in its launch options, once, unless it already has launch options of its own.
 D3D11_MARKERS = (b"D3D11CreateDevice", b"d3d11.dll", b"D3D11.dll", b"D3D11.DLL")
 D3D11_OPTIONS = "PROTON_USE_WINED3D=0 %command%"
 
@@ -277,6 +277,9 @@ def main():
                     handled.add(key)
                     todo.append(app)
                     continue
+                if app not in mapping:
+                    # without a mapping Steam may pick Valve's own Proton for the game, which has none of this session's patches
+                    mdeck("SteamClient.Apps.SpecifyCompatTool(%s,'%s')" % (app, mine))
                 if mdeck("SteamClient.Apps.SetAppLaunchOptions(%s,%s)" % (app, json.dumps(D3D11_OPTIONS))).returncode == 0:
                     handled.add(key)
                     todo.append(app)

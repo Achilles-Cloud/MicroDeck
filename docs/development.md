@@ -54,6 +54,20 @@ Before `build-rootfs.sh`, put your own `secrets/authorized_keys` (SSH public key
 GitHub Actions builds U-Boot, the rootfs (on an arm64 runner) and the image on every push; tagged builds
 attach the image to a draft release.
 
+### GPU Direct3D pack (not part of the image)
+D3D10/11 games run on the GPU through PanVK and DXVK-Sarek (docs/games.md). The pack is a release asset the device downloads on first start
+(`overlay/usr/local/share/mdeck/gpu-d3d.conf` pins its URL and SHA256), so the image does not carry it. To rebuild it, with Docker:
+
+```
+tools/mesa/build.sh                                   # Mesa 26.3.1 for arm64 -> out/mesa/ (slow; the PanVK library comes from here)
+NAME=sarek tools/dxvk/build.sh                        # DXVK-Sarek 1.14.1: i386 and x86_64 DLLs (mingw gcc) -> out/dxvk/dist-sarek/
+tools/gpu-d3d/pack.sh 1                               # -> out/gpu-d3d/mdeck-gpu-d3d-1.tar.xz and its SHA256
+```
+
+Upload the archive to a GitHub release tagged `gpu-d3d-<version>` and put the version and SHA256 into `gpu-d3d.conf`. For a quick trial on a device
+without a release, point `GPU_D3D_URL` at a `file://` path. `tools/dxvk/install.sh` copies DXVK 2.7 experiment builds into a device's Proton tool,
+`tools/vktest/build.sh` builds a headless Vulkan render test (run it on the device with `VK_DRIVER_FILES` set to see what a driver draws).
+
 **RAM timings differ between hardware revisions.** `rg40xxh_2025_lpddr4_defconfig` matches the unit this
 was built on; read yours from its stock firmware first (`tools/boot0-dram.py`, see
 [lessons-learned.md](lessons-learned.md)). Wrong timings give a silent, completely dead boot.

@@ -28,6 +28,22 @@ if [ ! -x "$root/steamrtarm64/steam" ] || [ ! -f "$root/compatibilitytools.d/$(.
   setup_ui 100 "Starting Steam..."
   setup_ui_end
 fi
+# GPU Direct3D: PanVK (Vulkan on the Mali) and a DXVK-Sarek build that runs on it, for the D3D10/11 games that WineD3D cannot do. Installed once (and
+# again when the pack or the Proton tool changes); without it those games run DXVK on llvmpipe, which is slow. GPU_D3D=0 turns it off.
+if [ "${GPU_D3D:-1}" = 1 ] && [ -f "$root/compatibilitytools.d/$(. /usr/local/share/mdeck/proton-armv8.conf; echo "$PROTON_NAME")/proton" ]; then
+  if /usr/local/bin/mdeck-install-gpu-d3d --check; then
+    /usr/local/bin/mdeck-install-gpu-d3d >>"$log" 2>&1 || true
+  else
+    setup_ui_start "Setting up MicroDeck"
+    setup_ui_run /usr/local/bin/mdeck-install-gpu-d3d || echo "== gpu-d3d install failed" >>"$log"
+    setup_ui_end
+  fi
+  if /usr/local/bin/mdeck-install-gpu-d3d --check; then
+    gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
+    # Only DXVK uses these (WineD3D, the default, needs no Vulkan); pressure-vessel needs the directory shared into the game's container
+    export PROTON_DXVK_SAREK=1 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES=$gpu_d3d/icd.json PRESSURE_VESSEL_FILESYSTEMS_RO=$gpu_d3d
+  fi
+fi
 # Linux x86 games run through a Steam compatibility tool that calls mdeck-fex (Valve's FEX with Steam's x86 runtime)
 if [ -d "$root/compatibilitytools.d" ]; then
   rm -rf "$root/compatibilitytools.d/mdeck-fex" "$root/compatibilitytools.d/sx""x-fex"   # the second is the tool's name before the rename

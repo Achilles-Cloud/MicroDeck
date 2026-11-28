@@ -1,0 +1,145 @@
+diff --git a/src/d3d11/d3d11_query.cpp b/src/d3d11/d3d11_query.cpp
+index d8328844..b8bd5ae2 100644
+--- a/src/d3d11/d3d11_query.cpp
++++ b/src/d3d11/d3d11_query.cpp
+@@ -346,7 +346,7 @@ namespace dxvk {
+     Rc<DxvkAdapter> adapter = device->adapter();
+ 
+     const auto& limits = adapter->deviceProperties().core.properties.limits;
+-    return uint64_t(1'000'000'000.0f / limits.timestampPeriod);
++    return limits.timestampPeriod != 0.0f ? uint64_t(1'000'000'000.0f / limits.timestampPeriod) : uint64_t(1'000'000'000u);
+   }
+ 
+ 
+diff --git a/src/d3d9/d3d9_query.cpp b/src/d3d9/d3d9_query.cpp
+index f1931a99..2d7e79d2 100644
+--- a/src/d3d9/d3d9_query.cpp
++++ b/src/d3d9/d3d9_query.cpp
+@@ -257,7 +257,7 @@ namespace dxvk {
+     Rc<DxvkAdapter> adapter = device->adapter();
+ 
+     const auto& limits = adapter->deviceProperties().core.properties.limits;
+-    return uint64_t(1'000'000'000.0f / limits.timestampPeriod);
++    return limits.timestampPeriod != 0.0f ? uint64_t(1'000'000'000.0f / limits.timestampPeriod) : uint64_t(1'000'000'000u);
+   }
+ 
+ 
+diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
+index c45e62bc..a79e75e1 100644
+--- a/src/dxvk/dxvk_device_info.cpp
++++ b/src/dxvk/dxvk_device_info.cpp
+@@ -573,6 +573,19 @@ namespace dxvk {
+     if (!m_featuresSupported.khrPresentId.presentId
+      && !m_featuresSupported.khrPresentId2.presentId2)
+       m_featuresSupported.nvLowLatency2 = VK_FALSE;
++
++    // MicroDeck: on PanVK the present fences and present waits of Mesa's X11 swapchain never signal, so the frame threads wait forever.
++    const char* noPresentExts = std::getenv("DXVK_NO_PRESENT_EXTENSIONS");
++
++    if (m_properties.vk12.driverID == VK_DRIVER_ID_MESA_PANVK || (noPresentExts && noPresentExts[0] == '1')) {
++      m_featuresSupported.khrPresentId.presentId = VK_FALSE;
++      m_featuresSupported.khrPresentId2.presentId2 = VK_FALSE;
++      m_featuresSupported.khrPresentWait.presentWait = VK_FALSE;
++      m_featuresSupported.khrPresentWait2.presentWait2 = VK_FALSE;
++      m_featuresSupported.nvLowLatency2 = VK_FALSE;
++      m_featuresSupported.khrSwapchainMaintenance1.swapchainMaintenance1 = VK_FALSE;
++      m_featuresSupported.extSwapchainMaintenance1.swapchainMaintenance1 = VK_FALSE;
++    }
+   }
+ 
+ 
+@@ -583,7 +596,14 @@ namespace dxvk {
+       vk::makeExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME),
+     }};
+ 
++    // MicroDeck: DXVK_DISABLE_FEATURES=name,name turns features off by their log name, to bisect driver bugs without rebuilding.
++    const char* disabledList = std::getenv("DXVK_DISABLE_FEATURES");
++    std::string disabled = disabledList ? std::string(",") + disabledList + "," : std::string();
++
+     for (const auto& f : getFeatureList()) {
++      if (!disabled.empty() && disabled.find(std::string(",") + f.readableName + ",") != std::string::npos)
++        *f.featureSupported = VK_FALSE;
++
+       // Enable any supported feature that we know about
+       if ((*f.featureEnabled = *f.featureSupported)) {
+         // Also enable the corresponding extension if we haven't done so yet'
+@@ -699,6 +719,13 @@ namespace dxvk {
+     if (m_queueMapping.graphics.family == VK_QUEUE_FAMILY_IGNORED)
+       return std::string("Device does not have a graphics queue");
+ 
++    // MicroDeck: Mesa's PanVK on Mali Bifrost (Vulkan 1.3 since Mesa 26.3) lacks geometry shaders, clip/cull distance, wireframe fill,
++    // multi-draw-indirect, robustness2 and descriptor indexing. Games rarely need them, so on that driver (or with
++    // DXVK_TOLERATE_MISSING_FEATURES=1) a missing required feature is logged and the device is used anyway: only what actually asks for the
++    // feature misbehaves.
++    const char* tolerate = std::getenv("DXVK_TOLERATE_MISSING_FEATURES");
++    const bool tolerant = m_properties.vk12.driverID == VK_DRIVER_ID_MESA_PANVK || (tolerate && tolerate[0] == '1');
++
+     for (const auto& f : getFeatureList()) {
+       if (f.featureRequired && !(*f.featureEnabled)) {
+         std::string message = str::format("Device does not support required feature '", f.readableName, "'");
+@@ -706,7 +733,10 @@ namespace dxvk {
+         if (f.extensionEnabled)
+           message += str::format(" (extension: ", f.extensionEnabled->extensionName, ")");
+ 
+-        return message;
++        if (!tolerant)
++          return message;
++
++        Logger::warn(str::format(message, ": continuing without it"));
+       }
+     }
+ 
+diff --git a/src/dxvk/dxvk_gpu_query.cpp b/src/dxvk/dxvk_gpu_query.cpp
+index cac562c4..42815848 100644
+--- a/src/dxvk/dxvk_gpu_query.cpp
++++ b/src/dxvk/dxvk_gpu_query.cpp
+@@ -1,3 +1,4 @@
++#include <chrono>
+ #include <utility>
+ 
+ #include "dxvk_cmdlist.h"
+@@ -66,6 +67,20 @@ namespace dxvk {
+   }
+ 
+ 
++  bool DxvkQuery::writeSoftwareTimestamp() {
++    if (m_device->properties().core.properties.limits.timestampPeriod != 0.0f)
++      return false;
++
++    std::lock_guard lock(m_mutex);
++    m_queries.clear();
++    m_queryData = { };
++    m_queryData.timestamp.time = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count());
++    m_ended = true;
++    return true;
++  }
++
++
+   void DxvkQuery::end() {
+     std::lock_guard lock(m_mutex);
+     m_ended = true;
+@@ -338,6 +353,9 @@ namespace dxvk {
+   void DxvkGpuQueryManager::writeTimestamp(
+     const Rc<DxvkCommandList>&  cmd,
+     const Rc<DxvkQuery>&        query) {
++    if (query->writeSoftwareTimestamp())
++      return;
++
+     Rc<DxvkGpuQuery> q = m_pool->allocQuery(query->type());
+ 
+     query->begin();
+diff --git a/src/dxvk/dxvk_gpu_query.h b/src/dxvk/dxvk_gpu_query.h
+index ec65c329..6ac75014 100644
+--- a/src/dxvk/dxvk_gpu_query.h
++++ b/src/dxvk/dxvk_gpu_query.h
+@@ -231,6 +231,9 @@ namespace dxvk {
+      */
+     void begin();
+ 
++    /** MicroDeck: completes a timestamp query on the CPU clock for devices whose queues have no timestamp support. */
++    bool writeSoftwareTimestamp();
++
+     /**
+      * \brief Ends query
+      *

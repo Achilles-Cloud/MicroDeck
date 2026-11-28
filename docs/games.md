@@ -1,7 +1,7 @@
 # Game compatibility
 
 Device: RG40XX-H (H700, 4x Cortex-A53 ARMv8.0, Mali-G31, 1 GB RAM), 640x480. Steam arm64 client in
-Big Picture; Windows games through Proton ARM64 + FEX. Direct3D defaults to WineD3D on the GPU (`PROTON_USE_WINED3D=1`); D3D10/11 titles need `PROTON_USE_WINED3D=0` (DXVK on llvmpipe, slow). DXVK cannot use the GPU: PanVK on this Mali lacks what it needs.
+Big Picture; Windows games through Proton ARM64 + FEX. Direct3D defaults to WineD3D on the GPU (`PROTON_USE_WINED3D=1`); D3D10/11 titles use `PROTON_USE_WINED3D=0`, which is DXVK-Sarek on the GPU through PanVK once the GPU Direct3D pack is installed (`mdeck-install-gpu-d3d`, session setting `GPU_D3D=1`), and DXVK on llvmpipe (slow) without it.
 
 | Game (appid) | Compat tool | Renderer | Result | FPS | Notes |
 |---|---|---|---|---|---|
@@ -9,6 +9,8 @@ Big Picture; Windows games through Proton ARM64 + FEX. Direct3D defaults to Wine
 | Geometry Wars: Retro Evolved (8400) | Proton Experimental (ARM64) | WineD3D / Panfrost GL 3.1 | Runs | 4.5 intro | the colour problem was a screenshot artifact |
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | WineD3D / Panfrost (`PROTON_USE_WINED3D=1`, the default) | Runs, correct, full Steam menu round trip | 6-8.6 title | ~1.5-2.5 min to the title screen |
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK / llvmpipe (`PROTON_USE_WINED3D=0`) | Runs; comes to the front on launch, Steam button menu and back work | 1.4-3.8 menu | ~2 min to the title screen; 441 MB |
+| 8-Bit Bayonetta (567090) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK on the Mali-G31 (`PROTON_USE_WINED3D=0`) | Runs: title screen, play, game over (Unity 5.5, Direct3D 11.0) | ~30 distinct frames/s (ffmpeg `mpdecimate` over 6 s of the panel) | the same game on llvmpipe: under 1 FPS, logo flicker; a few `IMPRECISE_FAULT` job faults in dmesg while loading, none in steady play |
+| Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK (`PROTON_USE_WINED3D=0`) | Runs: title menu with the particle field rendered correctly | not measured | no GPU faults |
 | Hotline Miami (219150) | Linux x86 build under FEX (`mdeck-fex`) | OpenGL through FEX's GL thunk to Panfrost | Runs: title screen, menu, first level (the Qt launcher is skipped; its 1280x720 window is scaled to fit the panel) | 10+ (every sampled frame differed at 10 samples/s) | native 32-bit x86 game; ~3 min to the title screen the first time (FEX translating); keyboard works, pad mapping not checked |
 | Eets (6100) | Linux x86-64 build under FEX (`mdeck-fex`) | FNA OpenGL through FEX's GL thunk, Mali-G31 (Panfrost) | Runs, in front ~30 s after launch; menu renders | not measured | needs one A press for Steam's on-screen-keyboard hint; its 1024x768 window is scaled to fit the 640x480 panel by `mdeck-focus`/`mdeck-fit` (whole title screen visible, checked on the RG28XX) |
 
@@ -23,7 +25,8 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
 - `mdeck-compat-default` now looks for `D3D11CreateDevice` / `d3d11.dll` in a game's programs (top two folder levels) and sets the launch options
   `PROTON_USE_WINED3D=0 %command%` (DXVK on llvmpipe) once, unless the game already has launch options. Over DevTools the call is
   `SteamClient.Apps.SetAppLaunchOptions(<appid as a NUMBER>, "...")`; with the app id as a string it silently does nothing.
-- Measured on the RG40XX-H: Vampire Survivors (Unity 6000.0.62) creates `Direct3D 11.0 [level 11.1]` on llvmpipe and goes on to start its engine;
+- Superseded by the GPU pack (below): DXVK-Sarek on PanVK runs 8-Bit Bayonetta at about 30 FPS where llvmpipe gave under 1.
+- Measured on the RG40XX-H on llvmpipe: Vampire Survivors (Unity 6000.0.62) creates `Direct3D 11.0 [level 11.1]` on llvmpipe and goes on to start its engine;
   8-Bit Bayonetta creates `Direct3D 11.0 [level 11.0]` and runs its splash screens. Both are slow (the game uses all four cores for the software
   renderer): Bayonetta's PlatinumGames logo alternated between the logo and black about six times a second and the game did not reach its title in
   five minutes. This works, it is not fast; a Vulkan driver on the Mali GPU (docs/research/panvk-vulkan-dxvk.md) is what would make it playable.
@@ -32,3 +35,18 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
 - The scaler showed such a dialog black: a window that was already mapped gets a new, empty backing pixmap when it is redirected, and a static Wine dialog
   never repaints on its own. `mdeck-scale` now asks a window to repaint (`XClearArea` with exposures) right after redirecting it.
 
+## GPU Direct3D pack (PanVK + DXVK-Sarek), 2026-11-28
+- Mesa 26.3.1's PanVK on the Mali-G31 plus **DXVK-Sarek v1.14.1 built from source** render Direct3D 9 and 11 on the GPU. DXVK 2.7 does not work there even with
+  its feature checks relaxed: its sampler heap and null descriptors need descriptor indexing (the G31 reports 0 update-after-bind samplers, 128 per stage) and
+  `nullDescriptor`, and the first frame then submits GPU jobs that fault (`panfrost: js fault, DATA_INVALID_FAULT`, a write to address 0, `gpu sched timeout`):
+  the game hangs with a black window. Sarek binds per pipeline and has no such needs. Details and the bisection in docs/research/panvk-vulkan-dxvk.md.
+- The Proton tool's own Sarek build (clang) crashes under FEX; the mingw gcc builds from `tools/dxvk` (i386 and x86_64) do not. Proton copies the i386-windows
+  DLLs into a prefix's syswow64 for 32-bit games and the aarch64-windows ones into system32 for 64-bit games. The 64-bit process imports from system32 and
+  only accepts an ARM64X image there (Proton's own builds carry `.hexpthk`/`.a64xrm` sections); a plain ARM64 llvm-mingw build fails with `c000007b`. So the
+  pack puts the x86_64 build in the aarch64-windows slot, where FEX runs it emulated: a 64-bit Unity 6 game (Vampire Survivors) creates a Direct3D 11.1 device on the
+  Mali that way. A native ARM64X build would be faster and is not done.
+- Vampire Survivors itself does not get further: the kernel OOM-kills it (Unity 6 IL2CPP under FEX on 1 GB) after its scripts start. That is memory, not the GPU.
+- A game Steam gives to Valve's own "Proton 11.0 (ARM64)" never sees any of this: `mdeck-compat-default` pins D3D11 games without a mapping to proton-armv8.
+- `mdeck-install-gpu-d3d` (from `run-steam.sh`, with the Proton install's progress window) downloads the pack once into `~/.local/share/mdeck/gpu-d3d`, replaces
+  the DLLs in the Proton tool's `dxvk-sarek/` and exports `PROTON_DXVK_SAREK=1`, `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`, `VK_DRIVER_FILES` and
+  `PRESSURE_VESSEL_FILESYSTEMS_RO` to Steam. WineD3D games ignore them. `GPU_D3D=0` in `/etc/steam-session.conf` turns it off.
