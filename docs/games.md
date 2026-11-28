@@ -1,7 +1,7 @@
 # Game compatibility
 
 Device: RG40XX-H (H700, 4x Cortex-A53 ARMv8.0, Mali-G31, 1 GB RAM), 640x480. Steam arm64 client in
-Big Picture; Windows games through Proton ARM64 + FEX. Direct3D defaults to WineD3D on the GPU (`PROTON_USE_WINED3D=1`); D3D10/11 titles use `PROTON_USE_WINED3D=0`, which is DXVK-Sarek on the GPU through PanVK once the GPU Direct3D pack is installed (`mdeck-install-gpu-d3d`, session setting `GPU_D3D=1`), and DXVK on llvmpipe (slow) without it.
+Big Picture; Windows games through Proton ARM64 + FEX. Direct3D runs as DXVK-Sarek on the GPU through PanVK once the GPU Direct3D pack is installed (`mdeck-install-gpu-d3d`, session setting `GPU_D3D=1`); without the pack it defaults to WineD3D on the GPU (`PROTON_USE_WINED3D=1`, D3D9 only) and D3D10/11 titles (`PROTON_USE_WINED3D=0`) run DXVK on llvmpipe, slowly.
 
 | Game (appid) | Compat tool | Renderer | Result | FPS | Notes |
 |---|---|---|---|---|---|
@@ -10,7 +10,7 @@ Big Picture; Windows games through Proton ARM64 + FEX. Direct3D defaults to Wine
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | WineD3D / Panfrost (`PROTON_USE_WINED3D=1`, the default) | Runs, correct, full Steam menu round trip | 6-8.6 title | ~1.5-2.5 min to the title screen |
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK / llvmpipe (`PROTON_USE_WINED3D=0`) | Runs; comes to the front on launch, Steam button menu and back work | 1.4-3.8 menu | ~2 min to the title screen; 441 MB |
 | 8-Bit Bayonetta (567090) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK on the Mali-G31 (`PROTON_USE_WINED3D=0`) | Runs: title screen, play, game over (Unity 5.5, Direct3D 11.0) | ~30 distinct frames/s (ffmpeg `mpdecimate` over 6 s of the panel) | the same game on llvmpipe: under 1 FPS, logo flicker; a few `IMPRECISE_FAULT` job faults in dmesg while loading, none in steady play |
-| Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK (`PROTON_USE_WINED3D=0`) | Runs: title menu with the particle field rendered correctly | not measured | no GPU faults |
+| Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK (`PROTON_USE_WINED3D=0`, the default with the pack) | Runs: title menu with the particle field rendered correctly | ~33 distinct frames/s (the capture's own ceiling is about the same), against ~6 on WineD3D measured the same way | no GPU faults |
 | Hotline Miami (219150) | Linux x86 build under FEX (`mdeck-fex`) | OpenGL through FEX's GL thunk to Panfrost | Runs: title screen, menu, first level (the Qt launcher is skipped; its 1280x720 window is scaled to fit the panel) | 10+ (every sampled frame differed at 10 samples/s) | native 32-bit x86 game; ~3 min to the title screen the first time (FEX translating); keyboard works, pad mapping not checked |
 | Eets (6100) | Linux x86-64 build under FEX (`mdeck-fex`) | FNA OpenGL through FEX's GL thunk, Mali-G31 (Panfrost) | Runs, in front ~30 s after launch; menu renders | not measured | needs one A press for Steam's on-screen-keyboard hint; its 1024x768 window is scaled to fit the 640x480 panel by `mdeck-focus`/`mdeck-fit` (whole title screen visible, checked on the RG28XX) |
 
@@ -49,4 +49,4 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
 - A game Steam gives to Valve's own "Proton 11.0 (ARM64)" never sees any of this: `mdeck-compat-default` pins D3D11 games without a mapping to proton-armv8.
 - `mdeck-install-gpu-d3d` (from `run-steam.sh`, with the Proton install's progress window) downloads the pack once into `~/.local/share/mdeck/gpu-d3d`, replaces
   the DLLs in the Proton tool's `dxvk-sarek/` and exports `PROTON_DXVK_SAREK=1`, `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`, `VK_DRIVER_FILES` and
-  `PRESSURE_VESSEL_FILESYSTEMS_RO` to Steam. WineD3D games ignore them. `GPU_D3D=0` in `/etc/steam-session.conf` turns it off.
+  `PRESSURE_VESSEL_FILESYSTEMS_RO` to Steam. The pack also makes DXVK the default for Direct3D 9 games (`PROTON_USE_WINED3D` defaults to 0 while it is installed): Geometry Wars on the GPU runs about 5 times as fast as on WineD3D. `GPU_D3D=0` in `/etc/steam-session.conf` turns it all off.

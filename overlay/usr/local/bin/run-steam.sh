@@ -42,6 +42,8 @@ if [ "${GPU_D3D:-1}" = 1 ] && [ -f "$root/compatibilitytools.d/$(. /usr/local/sh
     gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
     # Only DXVK uses these (WineD3D, the default, needs no Vulkan); pressure-vessel needs the directory shared into the game's container
     export PROTON_DXVK_SAREK=1 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES=$gpu_d3d/icd.json PRESSURE_VESSEL_FILESYSTEMS_RO=$gpu_d3d
+    # DXVK on the GPU beats WineD3D for Direct3D 9 too (Geometry Wars: about 33 against 6 FPS), so it becomes the default
+    export PROTON_USE_WINED3D=${PROTON_USE_WINED3D:-0}
   fi
 fi
 # Linux x86 games run through a Steam compatibility tool that calls mdeck-fex (Valve's FEX with Steam's x86 runtime)
@@ -62,8 +64,8 @@ export LSE_EMU=1 LSE_EMU_PATCH=1
 export PRESSURE_VESSEL_REMOVE_GAME_OVERLAY=1
 # Proton's xalia (gamepad helper for Win32 dialogs) costs ~14 % CPU and RAM in every game here.
 export PROTON_USE_XALIA=0
-# Direct3D through Wine's own renderer on the Mali (Panfrost GL 3.1) instead of DXVK on llvmpipe: Geometry
-# Wars 8.6 FPS vs 1.4-6. Proton appends d3d9=n after any WINEDLLOVERRIDES, so only this switch works.
+# Without the GPU Direct3D pack: Direct3D through Wine's own renderer on the Mali (Panfrost GL 3.1) instead of DXVK
+# on llvmpipe: Geometry Wars 8.6 FPS vs 1.4-6. Proton appends d3d9=n after any WINEDLLOVERRIDES, so only this switch works.
 # D3D10/11 games need DXVK (WineD3D cannot do them on GL 3.1): set PROTON_USE_WINED3D=0 in their launch options.
 export PROTON_USE_WINED3D=${PROTON_USE_WINED3D:-1}
 export SDL_VIDEO_X11_DGAMOUSE=0
