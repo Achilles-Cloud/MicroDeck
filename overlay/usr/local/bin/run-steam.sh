@@ -38,7 +38,8 @@ if [ "${GPU_D3D:-1}" = 1 ] && [ -f "$root/compatibilitytools.d/$(. /usr/local/sh
     setup_ui_run /usr/local/bin/mdeck-install-gpu-d3d || echo "== gpu-d3d install failed" >>"$log"
     setup_ui_end
   fi
-  if /usr/local/bin/mdeck-install-gpu-d3d --check; then
+  # the PanVK library links libxcb-keysyms (steam-session-prep installs it on images that lack it); without it every Direct3D game would fail to load Vulkan
+  if /usr/local/bin/mdeck-install-gpu-d3d --check && ldconfig -p | grep -q 'libxcb-keysyms.so.1'; then
     gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
     # Only DXVK uses these (WineD3D, the default, needs no Vulkan); pressure-vessel needs the directory shared into the game's container
     export PROTON_DXVK_SAREK=1 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES=$gpu_d3d/icd.json PRESSURE_VESSEL_FILESYSTEMS_RO=$gpu_d3d

@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libatk-bridge2.0-0t64 libatspi2.0-0t64 libudev1 libusb-1.0-0 libsdl2-2.0-0 libfontconfig1 \
     libfreetype6 fonts-dejavu-core fonts-liberation libxcursor1 libxi6 libxinerama1 libxshmfence1 \
     libxxf86vm1 libcurl4t64 libdbus-1-3 libopenal1 libva2 libibus-1.0-5 libpipewire-0.3-0t64 \
-    libxcb-res0 libxcb-xinput0 libxcb-xfixes0 libxcb-shape0 libxcb-randr0 libxcb-dri3-0 \
+    libxcb-res0 libxcb-xinput0 libxcb-xfixes0 libxcb-shape0 libxcb-randr0 libxcb-dri3-0 libxcb-keysyms1 \
     libnm0 libsecret-1-0 libgdk-pixbuf-2.0-0 libpango-1.0-0 libcairo2 libpng16-16t64 libjpeg62-turbo \
     zenity locales \
  && sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen \
