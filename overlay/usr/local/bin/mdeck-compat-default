@@ -118,6 +118,17 @@ def is_linux_x86_only(folder):
     return found
 
 
+def has_windows_program(folder):
+    """Does the game hold a Windows program in its top two folder levels?"""
+    for root, dirs, files in os.walk(folder):
+        if root[len(folder):].count(os.sep) >= 2:
+            dirs[:] = []
+            continue
+        if any(name.lower().endswith(".exe") for name in files):
+            return True
+    return False
+
+
 def installed_apps():
     apps = os.path.join(STEAM, "steamapps")
     try:
@@ -201,19 +212,28 @@ def seed():
     if renamed:
         text = text.replace('"%s"' % LEGACY_FEX_TOOL, '"%s"' % FEX_TOOL)
     mapping = read_mapping(text)
-    add = [app for app, folder in installed_apps() if app not in mapping and is_linux_x86_only(folder)]
+    # Windows games without a mapping get our Proton: Steam may otherwise run Valve's own for them (no LSE emulation, no GPU Direct3D pack)
+    proton = ours()
+    add = []
+    for app, folder in installed_apps():
+        if app in mapping or app in NOT_GAMES:
+            continue
+        if is_linux_x86_only(folder):
+            add.append((app, FEX_TOOL))
+        elif proton and has_windows_program(folder):
+            add.append((app, proton))
     start = text.find('"CompatToolMapping"')
     if (not add and not renamed) or start < 0:
         return
     brace = text.find("{", start)
     entry = '\n\t\t\t\t\t"%s"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"%s"\n\t\t\t\t\t\t"config"\t\t""\n\t\t\t\t\t\t"priority"\t\t"250"\n\t\t\t\t\t}'
-    text = text[:brace + 1] + "".join(entry % (app, FEX_TOOL) for app in add) + text[brace + 1:]
+    text = text[:brace + 1] + "".join(entry % pair for pair in add) + text[brace + 1:]
     tmp = CONFIG + ".mdeck"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, CONFIG)
-    print("mdeck-compat-default: mapped %s to %s before Steam started%s" % (", ".join(add) or "nothing new", FEX_TOOL,
-                                                                          " (moved the old tool name over)" if renamed else ""), flush=True)
+    print("mdeck-compat-default: mapped %s before Steam started%s" % (", ".join("%s to %s" % pair for pair in add) or "nothing new",
+                                                                    " (moved the old tool name over)" if renamed else ""), flush=True)
 
 
 def main():
@@ -268,6 +288,22 @@ def main():
                 asked[app] = time.time()
                 if mdeck("SteamClient.Apps.SpecifyCompatTool(%s,'%s')" % (app, FEX_TOOL)).returncode == 0:
                     print("mdeck-compat-default: app %s is a Linux x86 game, asked for %s" % (app, FEX_TOOL), flush=True)
+            # Windows games without a mapping: Steam may pick Valve's own Proton for them, which has none of this session's patches (no LSE emulation,
+            # no GPU Direct3D pack): ask for ours, once
+            for app, folder in games:
+                key = "tool:" + app
+                if key in handled or app in NOT_GAMES or is_linux_x86_only(folder) or not has_windows_program(folder):
+                    continue
+                if mapping.get(app):  # it took, or the user chose a tool: from here on it is left alone
+                    handled.add(key)
+                    todo.append(app)
+                    continue
+                # Steam applies a request about a minute after it is made, and ignores one while it registers its tools: asked again every 90 s until it shows up
+                if time.time() - asked.get("tool:" + app, 0) < 90:
+                    continue
+                asked["tool:" + app] = time.time()
+                if mdeck("SteamClient.Apps.SpecifyCompatTool(%s,'%s')" % (app, mine)).returncode == 0:
+                    print("mdeck-compat-default: app %s is a Windows game without a Proton choice, asked for %s" % (app, mine), flush=True)
             # Windows games that need Direct3D 11 get DXVK (once: a choice made by hand later is left alone)
             for app, folder in games:
                 key = "d3d:" + app
@@ -277,9 +313,6 @@ def main():
                     handled.add(key)
                     todo.append(app)
                     continue
-                if app not in mapping:
-                    # without a mapping Steam may pick Valve's own Proton for the game, which has none of this session's patches
-                    mdeck("SteamClient.Apps.SpecifyCompatTool(%s,'%s')" % (app, mine))
                 if mdeck("SteamClient.Apps.SetAppLaunchOptions(%s,%s)" % (app, json.dumps(D3D11_OPTIONS))).returncode == 0:
                     handled.add(key)
                     todo.append(app)

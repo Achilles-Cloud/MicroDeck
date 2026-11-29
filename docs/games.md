@@ -11,6 +11,9 @@ Big Picture; Windows games through Proton ARM64 + FEX. Direct3D runs as DXVK-Sar
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK / llvmpipe (`PROTON_USE_WINED3D=0`) | Runs; comes to the front on launch, Steam button menu and back work | 1.4-3.8 menu | ~2 min to the title screen; 441 MB |
 | 8-Bit Bayonetta (567090) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK on the Mali-G31 (`PROTON_USE_WINED3D=0`) | Runs: title screen, play, game over (Unity 5.5, Direct3D 11.0) | ~30 distinct frames/s (ffmpeg `mpdecimate` over 6 s of the panel) | the same game on llvmpipe: under 1 FPS, logo flicker; a few `IMPRECISE_FAULT` job faults in dmesg while loading, none in steady play |
 | Geometry Wars: Retro Evolved (8400) | proton-armv8 11.0-3 (sunshineinabox) | DXVK-Sarek 1.14.1 / PanVK (`PROTON_USE_WINED3D=0`, the default with the pack) | Runs: title menu with the particle field rendered correctly | ~33 distinct frames/s (the capture's own ceiling is about the same), against ~6 on WineD3D measured the same way | no GPU faults |
+| LIMBO (48000) | Linux x86 build under FEX (`mdeck-fex`, chosen automatically) | Linux build's OpenGL through FEX | Runs: logo and loading screen, Steam menu over the game and back (`mdeck-gametest`) | not measured | in front 39 s after launch |
+| SteamWorld Dig (252410) | proton-armv8 11.0-3 (pinned automatically) | DXVK-Sarek / PanVK | Runs; `mdeck-gametest` passes (Steam menu over the game and back) | not measured | in front 358 s after the first launch (prefix creation and shader compiles) |
+| Castle Crashers (204360) | proton-armv8 11.0-3 (pinned automatically) | DXVK-Sarek / PanVK (Direct3D 9, .NET/XNA) | Runs; `mdeck-gametest` passes | not measured | in front 252 s after the first launch; Steam shows a "Steam Input Games" hint first (A dismisses it) |
 | Hotline Miami (219150) | Linux x86 build under FEX (`mdeck-fex`) | OpenGL through FEX's GL thunk to Panfrost | Runs: title screen, menu, first level (the Qt launcher is skipped; its 1280x720 window is scaled to fit the panel) | 10+ (every sampled frame differed at 10 samples/s) | native 32-bit x86 game; ~3 min to the title screen the first time (FEX translating); keyboard works, pad mapping not checked |
 | Eets (6100) | Linux x86-64 build under FEX (`mdeck-fex`) | FNA OpenGL through FEX's GL thunk, Mali-G31 (Panfrost) | Runs, in front ~30 s after launch; menu renders | not measured | needs one A press for Steam's on-screen-keyboard hint; its 1024x768 window is scaled to fit the 640x480 panel by `mdeck-focus`/`mdeck-fit` (whole title screen visible, checked on the RG28XX) |
 
@@ -50,3 +53,15 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
 - `mdeck-install-gpu-d3d` (from `run-steam.sh`, with the Proton install's progress window) downloads the pack once into `~/.local/share/mdeck/gpu-d3d`, replaces
   the DLLs in the Proton tool's `dxvk-sarek/` and exports `PROTON_DXVK_SAREK=1`, `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`, `VK_DRIVER_FILES` and
   `PRESSURE_VESSEL_FILESYSTEMS_RO` to Steam. The pack also makes DXVK the default for Direct3D 9 games (`PROTON_USE_WINED3D` defaults to 0 while it is installed): Geometry Wars on the GPU runs about 5 times as fast as on WineD3D. The PanVK library links `libxcb-keysyms`, which images before v0.9.5 lack: `steam-session-prep` installs `libxcb-keysyms1` with apt when the network is up, and `run-steam.sh` leaves the pack off until `ldconfig` shows it (pressure-vessel cannot find a library next to the driver, so bundling it did not work). `GPU_D3D=0` in `/etc/steam-session.conf` turns it all off.
+
+## Which Proton a game gets (2026-11-29)
+- Steam picks Valve's own "Proton 11.0 (ARM64)" for a Windows game that has no entry in `CompatToolMapping`, whatever the global default says. That build has none
+  of this session's patches (LSE emulation, the GPU Direct3D pack): Castle Crashers ran DXVK 2.7 and found no usable GPU there. `mdeck-compat-default --seed`, run before
+  Steam starts, now writes a mapping to our Proton for every installed Windows game that has none, as it already did for Linux-only games and mdeck-fex. The running
+  daemon also asks over DevTools, and asks again every 90 s until the mapping shows up; Steam ignores such requests while it is in offline mode.
+- `mdeck-gametest` now goes offline first (cloud sync stalls a launch while other devices share the account; `GAMETEST_ONLINE=1` keeps it online) and dismisses the
+  "Steam Input Games" launch hint.
+- Installing a game headlessly: `SteamClient.User.GoOnline()`, then `steam://install/<appid>` through `SteamClient.URL.ExecuteSteamURL` and press Install in Big Picture's dialog
+  (the helper used in `mdeck-compat-default` does that); Steam refuses installs in offline mode.
+- Memory: Vampire Survivors (Unity 6, x64) is still OOM-killed at 1 GB. A 2 GB swap file on the SD card as a second swap did not help: the kernel kills it with swap to spare, because
+  about 160-220 MB of RAM is unevictable (GPU buffers pinned by the Mali driver) and zram stores its data in RAM too.

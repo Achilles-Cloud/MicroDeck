@@ -25,6 +25,7 @@ class CompatDefaultTest(unittest.TestCase):
         os.makedirs(os.path.join(self.steam, "steamapps", "common"))
         self.mod.STEAM = self.steam
         self.mod.CONFIG = os.path.join(self.steam, "config", "config.vdf")
+        self.mod.ours = lambda: "proton-test"
         with open(self.mod.CONFIG, "w") as f:
             f.write(MAPPING)
 
@@ -59,6 +60,14 @@ class CompatDefaultTest(unittest.TestCase):
         found = {app: self.mod.is_linux_x86_only(folder) for app, folder in self.mod.installed_apps()}
         self.assertEqual(found, {"1": True, "2": False, "3": False})
 
+    def test_windows_programs_are_found_in_the_top_two_levels_only(self):
+        self.install("10", "win", {"game.exe": b"MZ"})
+        self.install("11", "nested", {"bin/game.exe": b"MZ"})
+        self.install("12", "deep", {"a/b/c/game.exe": b"MZ"})
+        self.install("13", "linux", {"game": helpers.ELF_X86_64})
+        found = {app: self.mod.has_windows_program(folder) for app, folder in self.mod.installed_apps()}
+        self.assertEqual(found, {"10": True, "11": True, "12": False, "13": False})
+
     def test_incomplete_installs_and_tools_are_ignored(self):
         self.install("4", "half", {"game": helpers.ELF_X86_64}, state=1026)
         self.install("3127680", "FEX-Emu", {"usr/bin/FEX": helpers.ELF_ARM64})
@@ -72,7 +81,7 @@ class CompatDefaultTest(unittest.TestCase):
         mapping = self.mod.read_mapping(open(self.mod.CONFIG).read())
         self.assertEqual(mapping["219150"], "mdeck-fex")
         self.assertEqual(mapping["8400"], "proton-armv8-proton-11.0-3")
-        self.assertNotIn("500", mapping)
+        self.assertEqual(mapping["500"], "proton-test")   # a Windows game without a mapping gets our Proton, not whatever Steam picks
         first = open(self.mod.CONFIG).read()
         self.mod.seed()
         self.assertEqual(open(self.mod.CONFIG).read(), first)
