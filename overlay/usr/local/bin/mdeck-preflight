@@ -68,7 +68,7 @@ while :; do
     update)
       tag=$(sudo -n /usr/local/sbin/mdeck-update check 2>&1 | tail -1); rc=${PIPESTATUS[0]}
       case $rc in
-        0) info "Update available: $tag" "Install it from Steam: Settings > System > Check For Updates." ;;
+        0) info "Update available: $tag" "Install it in Steam, under" "Settings > System > Check For Updates." ;;
         7) info "MicroDeck is up to date." ;;
         *) info "Could not check for updates." "$tag" ;;
       esac
