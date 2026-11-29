@@ -57,6 +57,7 @@ dev "set -e
   gcc -O2 -Wall -o /usr/local/bin/memload /usr/local/src/memload.c
   mkdir -p /usr/local/lib/mdeck && gcc -O2 -Wall -shared -fPIC -o /usr/local/lib/mdeck/vk-fake-drm.so /usr/local/src/vk-fake-drm.c -ldl
   gcc -O2 -Wall -o /usr/local/bin/mdeck-focus /usr/local/src/mdeck-focus.c -lX11 -lXRes
+  gcc -O2 -Wall -o /usr/local/bin/mdeck-menu /usr/local/src/mdeck-menu.c -lX11 \$(pkg-config --cflags --libs xft)
   gcc -O2 -Wall -o /usr/local/sbin/reach-guard.new /usr/local/src/reach-guard.c && mv -f /usr/local/sbin/reach-guard.new /usr/local/sbin/reach-guard
   chmod +x /usr/local/bin/* /usr/local/sbin/*
   chmod 600 /etc/NetworkManager/system-connections/* 2>/dev/null || true

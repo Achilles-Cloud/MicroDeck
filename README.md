@@ -53,7 +53,11 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - **Games fill the screen.** A game window that does not match the panel (a Windows game's small windowed mode, an old game with a big window) is
   scaled to fit by the GPU, with Steam's menu on top. Steam's own UI runs without its blur effects, which a handheld this size cannot draw
   quickly (`UI_BLUR=1` in `/etc/steam-session.conf` brings them back).
-- **Slow:** Direct3D 9 runs on the GPU, Direct3D 10/11 on the CPU. See [docs/games.md](docs/games.md) for what runs.
+- **Boot menu:** every boot starts with a short menu on the panel (a 10 second countdown, then Steam starts by itself). Press any button to stay
+  in it: Steam or desktop mode, sleep, GPU Direct3D, USB debugging, SSH, network info, update check, restart and power off, all with the d-pad and A.
+  `PREFLIGHT=0` in `/etc/steam-session.conf` turns it off.
+- **Games:** Direct3D 9, 10 and 11 run on the GPU (a Vulkan driver and DXVK download on the first start), so many titles are playable. Memory is the
+  limit for big ones. See [docs/games.md](docs/games.md) for what runs.
 
 ## More
 

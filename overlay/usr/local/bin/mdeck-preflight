@@ -1,0 +1,80 @@
+#!/bin/bash
+# Preflight menu, run by steam-session-x once per boot before Steam starts: a pad-driven list (mdeck-menu) with a countdown, so the usual switches
+# (desktop or Steam, sleep, GPU Direct3D, USB debugging, SSH, updates, power) can be set without a PC. Doing nothing for PREFLIGHT_SECONDS starts Steam.
+# Settings in /etc/steam-session.conf: PREFLIGHT=0 turns the menu off, PREFLIGHT_SECONDS=10 is the countdown.
+. /etc/steam-session.conf 2>/dev/null
+done_flag=${MDECK_PREFLIGHT_FLAG:-/run/mdeck-preflight-done}
+conf=${MDECK_CONF:-/etc/steam-session.conf}
+[ "${PREFLIGHT:-1}" = 1 ] || exit 0
+[ -e "$done_flag" ] && exit 0   # a restart of the session (Steam crashed, power menu) goes straight back to Steam
+sudo -n touch "$done_flag" 2>/dev/null || true
+command -v mdeck-menu >/dev/null || exit 0
+
+secs=${PREFLIGHT_SECONDS:-10}
+msg=$(mktemp -p /tmp mdeck-preflight.XXXXXX)
+trap 'rm -f "$msg"' EXIT
+
+onoff() { if [ "$1" = 1 ]; then echo on; else echo off; fi; }
+conf_value() { grep -E "^$1=" "$conf" 2>/dev/null | tail -1 | cut -d= -f2-; }
+conf_set() {  # conf_set KEY VALUE: change the line, or add it
+  if grep -qE "^$1=" "$conf"; then sudo -n sed -i "s|^$1=.*|$1=$2|" "$conf"; else echo "$1=$2" | sudo -n tee -a "$conf" >/dev/null; fi
+}
+toggle_conf() {  # toggle_conf KEY DEFAULT
+  local cur=${2}; [ -n "$(conf_value "$1")" ] && cur=$(conf_value "$1")
+  if [ "$cur" = 1 ]; then conf_set "$1" 0; else conf_set "$1" 1; fi
+}
+active() { systemctl is-active --quiet "$1" && echo 1 || echo 0; }
+
+state() {  # current values, one per line, for the labels
+  [ -f "${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}" ] && sleep_on=0 || sleep_on=1
+  gpu=$(conf_value GPU_D3D); gpu=${gpu:-1}
+  blur=$(conf_value UI_BLUR); blur=${blur:-0}
+  usb=$(active usb-gadget); ssh=$(active ssh)
+}
+
+info() {  # info TEXT...: show a message with one way back
+  printf '%s\n' "$@" >"$msg"
+  printf 'back\tBack\n' | mdeck-menu -t "MicroDeck" -m "$msg" >/dev/null
+}
+
+sel=0
+while :; do
+  state
+  items=$(printf '%s\t%s\n' \
+    steam "Start Steam" \
+    desktop "Desktop mode" \
+    sleep "Sleep: $(onoff $sleep_on)" \
+    gpu "GPU Direct3D: $(onoff "$gpu")" \
+    blur "Steam menu blur: $(onoff "$blur")" \
+    usb "USB debugging (adb): $(onoff "$usb")" \
+    ssh "SSH: $(onoff "$ssh")" \
+    net "Network info" \
+    update "Check for updates" \
+    reboot "Restart" \
+    poweroff "Power off")
+  # the countdown only runs on the first pass: after a toggle the menu waits for the user
+  choice=$(echo "$items" | mdeck-menu -t "MicroDeck" -s "$secs" -d 0 -i "$sel") || choice=steam
+  secs=0
+  [ -n "$choice" ] || choice=steam
+  case $choice in
+    steam|back) exit 0 ;;
+    desktop) mkdir -p "$HOME/.config/mdeck" && echo desktop >"$HOME/.config/mdeck/session"; exit 0 ;;
+    sleep) if [ "$sleep_on" = 1 ]; then sudo -n /usr/local/sbin/mdeck-sleep off >/dev/null; else sudo -n /usr/local/sbin/mdeck-sleep on >/dev/null; fi; sel=2 ;;
+    gpu) toggle_conf GPU_D3D 1; sel=3 ;;
+    blur) toggle_conf UI_BLUR 0; sel=4 ;;
+    usb) if [ "$usb" = 1 ]; then sudo -n systemctl stop usb-gadget; else sudo -n systemctl start usb-gadget; fi; sel=5 ;;
+    ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now ssh >/dev/null 2>&1; else sudo -n systemctl enable --now ssh >/dev/null 2>&1; fi; sel=6 ;;
+    net) info "Host: $(hostname).local" "Address: $(hostname -I 2>/dev/null | awk '{print $1}')" "Wi-Fi: $(nmcli -t -f active,ssid dev wifi 2>/dev/null | grep '^yes' | cut -d: -f2 | head -1)"; sel=7 ;;
+    update)
+      tag=$(sudo -n /usr/local/sbin/mdeck-update check 2>&1 | tail -1); rc=${PIPESTATUS[0]}
+      case $rc in
+        0) info "Update available: $tag" "Install it from Steam: Settings > System > Check For Updates." ;;
+        7) info "MicroDeck is up to date." ;;
+        *) info "Could not check for updates." "$tag" ;;
+      esac
+      sel=8 ;;
+    reboot) sudo -n systemctl reboot; sleep 30; exit 0 ;;
+    poweroff) sudo -n systemctl poweroff; sleep 30; exit 0 ;;
+    *) exit 0 ;;
+  esac
+done

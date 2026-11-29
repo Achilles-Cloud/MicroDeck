@@ -1,5 +1,9 @@
 #!/bin/bash
 # X session client, run by startx as the steam user: window manager, then Steam.
+# Once per boot, before anything else: the preflight menu (pad-driven, counts down into Steam; it can also pick desktop mode or change a few switches).
+# The panel is rotated first so the menu is the right way up on the RG28XX.
+/usr/local/bin/mdeck-rotate
+/usr/local/bin/mdeck-preflight
 # Desktop mode: chosen in Steam's power menu (steamos-session-select desktop); the next session start runs the desktop instead of Steam.
 if [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" = desktop ]; then
   echo gaming > "$HOME/.config/mdeck/session"

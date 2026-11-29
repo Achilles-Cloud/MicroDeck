@@ -8,8 +8,12 @@ cd "$(dirname "$0")/../.."
 fail() { echo "FAIL $*"; exit 1; }
 gcc -O2 -Wall -o /tmp/mdeck-focus rootfs/src/mdeck-focus.c -lX11 -lXRes
 gcc -O2 -Wall -o /tmp/mdeck-scale rootfs/src/mdeck-scale.c -lX11 -lXcomposite -lXdamage -lXfixes -lGL
+gcc -O2 -Wall -o /tmp/mdeck-menu rootfs/src/mdeck-menu.c -lX11 $(pkg-config --cflags --libs xft)
 Xvfb :99 -screen 0 640x480x24 >/dev/null 2>&1 &
 sleep 2
+# the preflight menu picks its default item when the countdown ends (no pad here, so nothing stops it)
+tab=$(printf '\t')
+[ "$(printf 'a%sOne\nb%sTwo\n' "$tab" "$tab" | DISPLAY=:99 timeout 10 /tmp/mdeck-menu -s 1 -d 1)" = b ] || fail "mdeck-menu did not pick the default item when the countdown ended"
 export DISPLAY=:99
 openbox >/dev/null 2>&1 &
 sleep 2
