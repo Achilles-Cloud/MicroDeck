@@ -1,35 +1,33 @@
 #!/bin/bash
-# Assembles out/microdeck-<device>.img from U-Boot + kernel + DTB and our rootfs; the root filesystem is the same for every device.
-#   DEVICE=rg40xx|rg28xx tools/build-image.sh     (default rg40xx; runs itself inside an amd64 Debian container)
+# Assembles out/microdeck-<ram>.img from U-Boot + kernel + device trees and our rootfs. One image runs on every Anbernic H700 handheld with
+# that memory type, the model picked in model.txt on the boot partition; only U-Boot differs between the DDR4 and DDR3 images.
+#   RAM=ddr4|ddr3 tools/build-image.sh       (default ddr4; runs itself inside an amd64 Debian container)
+#   MODEL=rg28xx IMG=out/microdeck-rg28xx.img tools/build-image.sh   model.txt and extlinux.conf for that model instead of the RG40XX-H
 # Layout: MBR (disk id 53544d52), U-Boot at 8 KiB, p1 FAT32 "MICRODECK" 256 MiB at 16 MiB,
 #         p2 ext4 "microdeck-root" sized to its contents (grown to the card on first boot).
+# Boot partition: dtbs/ and dtbs/ddr3/ (the same trees with the memory at 1.2 V), extlinux/<model>.conf and extlinux/ddr3/<model>.conf per
+# model, extlinux.conf and ddr3/extlinux.conf (MODEL's) for a model.txt that names no model, model.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -f /.dockerenv ]; then
-  exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -e STEAM_SEED -e UBOOT -e DTB -e DEVICE -e MDECK_VERSION -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w \
+  exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -e STEAM_SEED -e UBOOT -e RAM -e MODEL -e IMG -e MDECK_VERSION -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w \
     debian:trixie bash -c 'export DEBIAN_FRONTEND=noninteractive; dpkg --add-architecture arm64; apt-get update -qq >/dev/null;
-      apt-get install -y -qq e2fsprogs dosfstools mtools fdisk cpio >/dev/null 2>&1; tools/build-image.sh'
+      apt-get install -y -qq e2fsprogs dosfstools mtools fdisk cpio device-tree-compiler >/dev/null 2>&1; tools/build-image.sh'
 fi
 
-DEVICE=${DEVICE:-rg40xx}
-case $DEVICE in
-  rg40xx) DTB=${DTB:-sun50i-h700-anbernic-rg40xx-h.dtb}; UBOOT=${UBOOT:-out/uboot/card.bin} ;;
-  rg28xx) DTB=${DTB:-sun50i-h700-anbernic-rg28xx.dtb}; UBOOT=${UBOOT:-out/uboot/card-rg28xx.bin} ;;
-  *) echo "unknown DEVICE $DEVICE"; exit 1 ;;
-esac
+RAM=${RAM:-ddr4}
+case $RAM in ddr4|ddr3) ;; *) echo "unknown RAM $RAM (ddr4 or ddr3)"; exit 1 ;; esac
+MODEL=${MODEL:-rg40xx-h}
+UBOOT=${UBOOT:-out/uboot/card-$RAM.bin}
 work=/tmp/img
-rm -rf $work && mkdir -p $work/root $work/boot/extlinux $work/boot/dtbs
+rm -rf $work && mkdir -p $work/root $work/boot/extlinux/ddr3 $work/boot/dtbs/ddr3
 echo "== unpacking rootfs"
 tar -C $work/root -xpf out/rootfs.tar --numeric-owner
 rm -f $work/root/.dockerenv
 # the release tag when CI builds one (mdeck-update compares against it); "dev" is never offered an update
 echo "${MDECK_VERSION:-dev}" > $work/root/etc/mdeck-release
-echo "$DEVICE" > $work/root/etc/mdeck-device   # which release asset mdeck-update downloads
 # docker export leaves the container-managed files empty
 cp overlay/etc/hostname overlay/etc/hosts $work/root/etc/
-# one name per handheld, so two on the same network (or the same PC) can be told apart: microdeck-rg40xx, microdeck-rg28xx
-echo "microdeck-$DEVICE" > $work/root/etc/hostname
-sed -i "s/^127.0.1.1 .*/127.0.1.1 microdeck-$DEVICE/" $work/root/etc/hosts
 rm -f $work/root/etc/resolv.conf && ln -s ../run/NetworkManager/resolv.conf $work/root/etc/resolv.conf
 # STEAM_SEED: a clean client from tools/fetch-steam.sh for release images; cache/steam-home.tar (a dev
 # install, with its login) is the default for the dev card.
@@ -47,16 +45,23 @@ if [ -f cache/kernel/KERNEL ]; then
 else
   cp cache/boot/KERNEL $work/boot/KERNEL
 fi
-# the device's own tree: from our kernel build when it has one, else ROCKNIX's (same sources and patches)
+# Every Anbernic H700 tree: from our kernel build when it has them, else ROCKNIX's (same sources and patches). DDR3 boards run their memory
+# at 1.2 V (ROCKNIX's rg35xx-2024-ddr3 overlay), so their copies set that on the PMIC's DCDC3.
 for d in cache/kernel/dtbs cache/boot/device_trees; do
-  [ -f "$d/$DTB" ] && { cp "$d/$DTB" $work/boot/dtbs/; break; }
+  ls $d/sun50i-h700-anbernic-*.dtb >/dev/null 2>&1 && { cp $d/sun50i-h700-anbernic-*.dtb $work/boot/dtbs/; break; }
 done
-[ -f "$work/boot/dtbs/$DTB" ] || { echo "no $DTB in cache/kernel/dtbs or cache/boot/device_trees"; exit 1; }
-if [ "$DEVICE" = rg40xx ]; then   # the panel-revision variants stay selectable by editing extlinux.conf
-  for d in cache/kernel/dtbs cache/boot/device_trees; do
-    ls $d/sun50i-h700-anbernic-rg40xx-*.dtb >/dev/null 2>&1 && { cp $d/sun50i-h700-anbernic-rg40xx-*.dtb $work/boot/dtbs/; break; }
-  done
-fi
+models=$(cd $work/boot/dtbs && ls sun50i-h700-anbernic-*.dtb 2>/dev/null | sed 's/^sun50i-h700-anbernic-//; s/[.]dtb$//' | xargs)
+[ -n "$models" ] || { echo "no Anbernic H700 device trees in cache/kernel/dtbs or cache/boot/device_trees"; exit 1; }
+listed=" $(sed -n 's/^#  //p' uboot/model.txt | xargs) "
+for m in $models; do
+  [[ "$listed" == *" $m "* ]] || { echo "$m is not listed in uboot/model.txt"; exit 1; }
+  f=sun50i-h700-anbernic-$m.dtb
+  cp $work/boot/dtbs/$f $work/boot/dtbs/ddr3/$f
+  dcdc3=$(fdtget -t s $work/boot/dtbs/ddr3/$f /__symbols__ reg_dcdc3)
+  fdtput -t u $work/boot/dtbs/ddr3/$f "$dcdc3" regulator-min-microvolt 1200000
+  fdtput -t u $work/boot/dtbs/ddr3/$f "$dcdc3" regulator-max-microvolt 1200000
+done
+[[ " $models " == *" $MODEL "* ]] || { echo "no device tree for MODEL $MODEL"; exit 1; }
 # Logging initramfs: writes bootlog-N.txt to this partition, then switches to the real root.
 # (rdinit=/no-initramfs, which skips ROCKNIX's built-in initramfs, reset the board; this boots.)
 (cd /tmp && apt-get download -qq busybox-static:arm64 >/dev/null 2>&1 && dpkg-deb -x busybox-static_*.deb bb)
@@ -64,15 +69,28 @@ ir=/tmp/ir && rm -rf $ir && mkdir -p $ir/bin $ir/dev $ir/proc $ir/sys $ir/mnt
 cp /tmp/bb/usr/bin/busybox $ir/bin/busybox
 sed 's/\r$//' debug/initramfs/init > $ir/init && chmod 755 $ir/init $ir/bin/busybox
 (cd $ir && find . | cpio -o -H newc --quiet | gzip -9) > $work/boot/initrd.cpio.gz
-cat > $work/boot/extlinux/extlinux.conf <<EOF
+# The host name carries the model, so two handhelds on the same network (or the same PC) can be told apart: microdeck-rg40xx-h,
+# microdeck-rg28xx. /etc/hosts lists every one of them.
+host() { echo "microdeck-${1%-rev6-panel}" | sed 's/-v2-panel$//'; }
+conf() {  # conf MODEL DTB_DIR
+  cat <<EOF
 TIMEOUT 1
 DEFAULT steamos
 LABEL steamos
   LINUX /KERNEL
   INITRD /initrd.cpio.gz
-  FDT /dtbs/$DTB
-  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS0,115200 console=tty0 panic=10 oops=panic softlockup_panic=1 loglevel=4 fsck.repair=yes
+  FDT /$2/sun50i-h700-anbernic-$1.dtb
+  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS0,115200 console=tty0 panic=10 oops=panic softlockup_panic=1 loglevel=4 fsck.repair=yes systemd.hostname=$(host $1)
 EOF
+}
+for m in $models; do
+  conf $m dtbs > $work/boot/extlinux/$m.conf
+  conf $m dtbs/ddr3 > $work/boot/extlinux/ddr3/$m.conf
+done
+cp $work/boot/extlinux/$MODEL.conf $work/boot/extlinux/extlinux.conf
+cp $work/boot/extlinux/ddr3/$MODEL.conf $work/boot/extlinux/ddr3/extlinux.conf
+sed "s/^model=.*/model=$MODEL/" uboot/model.txt > $work/boot/model.txt
+sed -i "s/^127.0.1.1 .*/127.0.1.1 microdeck $(for m in $models; do host $m; done | sort -u | xargs)/" $work/root/etc/hosts
 cat > $work/boot/wifi.txt.example <<EOF
 # To join Wi-Fi on first start: copy this file to wifi.txt on this partition and fill it in.
 # The first start downloads Steam (about 1 GB), so the handheld needs a connection.
@@ -98,11 +116,11 @@ root_mb=3072
 mke2fs -q -t ext4 -L microdeck-root -m 1 -E root_owner=0:0 -d $work/root $work/root.img ${root_mb}M
 
 echo "== disk image"
-out=out/microdeck-$DEVICE.img
+out=${IMG:-out/microdeck-$RAM.img}
 # The image must end exactly where the root ends: flashing it must not touch the data partition that follows.
 total_mb=$(( 16 + boot_mb + root_mb ))
 rm -f $out && truncate -s ${total_mb}M $out
-[ -f "$UBOOT" ] || UBOOT=cache/uboot.bin
+[ -f "$UBOOT" ] || { echo "no $UBOOT: run uboot/build.sh card-$RAM"; exit 1; }
 echo "== U-Boot: $UBOOT"
 dd if="$UBOOT" of=$out bs=1K seek=8 conv=notrunc status=none
 sfdisk -q $out <<EOF

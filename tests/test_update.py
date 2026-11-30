@@ -52,7 +52,7 @@ class UpdateTest(unittest.TestCase):
 
 
 class DeviceAssetTest(unittest.TestCase):
-    """A release carries one image per handheld; the device file says which one this unit downloads."""
+    """Every model updates from the DDR4 image, including a unit whose old /etc/mdeck-device names another one."""
 
     def latest(self, device):
         import json
@@ -62,25 +62,19 @@ class DeviceAssetTest(unittest.TestCase):
             with open(api, "w") as f:
                 json.dump({"tag_name": "v0.7.0", "body": "", "assets": [
                     {"name": n, "browser_download_url": "https://example.invalid/" + n}
-                    for n in ("microdeck-rg40xx.img.xz", "microdeck-rg40xx.img.xz.sha256",
-                              "microdeck-rg28xx.img.xz", "microdeck-rg28xx.img.xz.sha256")]}, f)
+                    for m in ("rg40xx", "rg28xx", "ddr3", "ddr4") for n in ("microdeck-%s.img.xz" % m, "microdeck-%s.img.xz.sha256" % m)]}, f)
             env = dict(os.environ, MDECK_UPDATE_SOURCED="1", MDECK_UPDATE_STATE=d, MDECK_UPDATE_API=pathlib.Path(api).as_uri())
             if device:
                 with open(os.path.join(d, "device"), "w") as f:
                     f.write(device + "\n")
                 env["MDECK_DEVICE_FILE"] = os.path.join(d, "device")
-            else:
-                env["MDECK_DEVICE_FILE"] = os.path.join(d, "missing")
             r = subprocess.run(["bash", "-c", '. "%s"; latest' % SCRIPT.replace("\\", "/")], env=env, capture_output=True, text=True)
             return r.stdout.split()
 
-    def test_each_device_gets_its_own_image(self):
-        self.assertEqual(self.latest("rg28xx")[:3], ["v0.7.0", "https://example.invalid/microdeck-rg28xx.img.xz",
-                                                    "https://example.invalid/microdeck-rg28xx.img.xz.sha256"])
-        self.assertIn("microdeck-rg40xx.img.xz", self.latest("rg40xx")[1])
-
-    def test_images_without_a_device_file_are_the_rg40xx(self):
-        self.assertIn("microdeck-rg40xx.img.xz", self.latest(None)[1])
+    def test_every_model_gets_the_ddr4_image(self):
+        for device in (None, "rg28xx", "rg40xx"):
+            self.assertEqual(self.latest(device)[:3], ["v0.7.0", "https://example.invalid/microdeck-ddr4.img.xz",
+                                                       "https://example.invalid/microdeck-ddr4.img.xz.sha256"])
 
 
 class SteamosHookTest(unittest.TestCase):

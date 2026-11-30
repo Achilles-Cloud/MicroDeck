@@ -90,7 +90,7 @@ for opt in HIDRAW UHID HID_STEAM USBIP_CORE USBIP_VHCI_HCD ZRAM_TRACK_ENTRY_ACTI
 cp .config "$OUT/config"
 
 step "build (-j$JOBS)"
-dtbs=$(cd arch/arm64/boot/dts/allwinner && ls sun50i-h700-anbernic-rg40xx*.dts | sed 's/\.dts$/.dtb/; s|^|allwinner/|' | xargs)
+dtbs=$(cd arch/arm64/boot/dts/allwinner && ls sun50i-h700-anbernic-*.dts | sed 's/\.dts$/.dtb/; s|^|allwinner/|' | xargs)
 DTC_FLAGS=-@ make "${MAKE_ARGS[@]}" -j"$JOBS" Image $dtbs modules
 
 step "install"

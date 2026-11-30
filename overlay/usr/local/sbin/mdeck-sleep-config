@@ -10,9 +10,11 @@ AllowSuspend=yes
 SuspendState=freeze
 MemorySleepMode=s2idle
 CONF
-# a short press sleeps, a long press still powers off
+# a short press sleeps, a long press still powers off; closing the lid (RG35XX SP, RG34XX SP, RG SP) sleeps too, on the charger as well
 cat > /run/systemd/logind.conf.d/50-mdeck.conf <<CONF
 [Login]
 HandlePowerKey=suspend
 HandlePowerKeyLongPress=poweroff
+HandleLidSwitch=suspend
+HandleLidSwitchExternalPower=suspend
 CONF

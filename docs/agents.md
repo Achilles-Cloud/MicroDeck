@@ -26,8 +26,11 @@ Both are named `rg40xx` (hostname, Steam client), so tools that look for "the de
   plane, so the picture is turned 90 degrees (Steam's top bar runs down the left edge); that is correct.
 - RG40XX-H: may run standalone from the card in slot 1 (no muOS, no FEL; reach it by SSH over Wi-Fi). Then only the updater, SSH and adb
   (when plugged in) reach it, and a reset reboots the same OS.
-- Releases carry one image per device; `mdeck-update` downloads `microdeck-<device>.img.xz` by `/etc/mdeck-device`. A device on an old updater
-  (v0.6.0 and before) fetches the RG40XX-H image whatever it is: put the current `mdeck-update` on a hand-patched unit before updating it.
+- Releases carry `microdeck-ddr4.img.xz` and `microdeck-ddr3.img.xz`, which differ only in U-Boot; the model is `model.txt` on the boot
+  partition, read by U-Boot (`uboot/card.config`) and kept by updates. `mdeck-update` downloads the DDR4 image for every model. For updaters
+  from v0.9.7 and before, which download `microdeck-<device>.img.xz` and install only its `extlinux.conf`, releases also carry
+  `microdeck-rg40xx.img.xz` (a copy of the DDR4 image) and `microdeck-rg28xx.img.xz` (`MODEL=rg28xx`). A device on an updater from v0.6.0 and
+  before fetches the RG40XX-H image whatever it is: put the current `mdeck-update` on a hand-patched unit before updating it.
 - After a hard reset Steam shows "Verifying installation..." for a few minutes; the UI is not up until it finishes.
 - Install a game or tool without touching the pad: `SteamClient.URL.ExecuteSteamURL('steam://install/<appid>')` through `mdeck eval`, then click
   the dialog's Install button through DevTools (a SteamOS compatibility note comes first for tools). Steam must be online for that.
@@ -62,7 +65,7 @@ step that installs updates; `kernel/` rebuilds the kernel; `rootfs/` the image l
 `docs/roadmap.md` the plan with statuses, `docs/games.md` the compatibility table.
 
 ## Hardware checks before a release
-Run these on the handheld after flashing the CI image (`xz -dc out/latest/microdeck-rg40xx.img.xz > out/microdeck-rg40xx.img`, then
+Run these on the handheld after flashing the CI image (`xz -dc out/latest/microdeck-ddr4.img.xz > out/microdeck-ddr4.img`, then
 `tools/reflash-slot2.sh`; the data partition keeps Steam, games and the login). Put Steam in offline mode first if other devices use the
 account. Anything that fails is a release blocker; the VM already covers boot, firstboot, updater and rollback.
 1. `tools/smoke.sh`; `uname -r` shows `7.2.0-mdeck`; `cat /etc/mdeck-release`.

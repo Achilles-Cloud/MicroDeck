@@ -24,7 +24,8 @@ start() {
   echo 0x0105 > $G/idProduct
   serial > $G/strings/0x409/serialnumber
   echo "MicroDeck" > $G/strings/0x409/manufacturer
-  echo "RG40XX-H" > $G/strings/0x409/product
+  # the model from the device tree (anbernic,rg35xx-sp -> RG35XX-SP)
+  tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | head -1 | sed 's/^anbernic,//' | tr a-z A-Z > $G/strings/0x409/product
   echo "adb" > $G/configs/c.1/strings/0x409/configuration
   echo 500 > $G/configs/c.1/MaxPower
   [ -L $G/configs/c.1/ffs.adb ] || ln -s $G/functions/ffs.adb $G/configs/c.1/
