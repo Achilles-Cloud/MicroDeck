@@ -19,8 +19,9 @@ vary between hardware revisions: a wrong one gives a black screen and no harm, s
 
 1. Download the image for your handheld and its `.sha256` from the [latest release](https://github.com/xXJSONDeruloXx/MicroDeck/releases/latest) and check the hash.
 2. Write it to a microSD card of 16 GB or more (balenaEtcher, or `xzcat microdeck-rg40xx.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync`).
-3. **Wi-Fi** (RG40XX-H): on the card's small `MICRODECK` partition copy `wifi.txt.example` to `wifi.txt` and fill in `ssid=` and `psk=`
-   (add `band=a` for 5 GHz only, usually much faster).
+3. **Wi-Fi** (RG40XX-H): on the first start the handheld's own menu offers Wi-Fi: pick your network and type the password on the on-screen
+   keyboard with the d-pad and A. Or, before the first start, on the card's small `MICRODECK` partition copy `wifi.txt.example` to `wifi.txt`
+   and fill in `ssid=` and `psk=` (add `band=a` for 5 GHz only, usually much faster).
    **RG28XX** has no Wi-Fi: plug it into a PC, which sees a USB network adapter, and share the PC's internet with it. On Windows run
    `tools/win-share-usb.ps1` from an elevated PowerShell.
 4. Put the card in **slot 1** (TF1, the boot slot) and power on. The first start sets up the card and downloads about 1 GB (Valve's
@@ -54,7 +55,9 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
   scaled to fit by the GPU, with Steam's menu on top. Steam's own UI runs without its blur effects, which a handheld this size cannot draw
   quickly (`UI_BLUR=1` in `/etc/steam-session.conf` brings them back).
 - **Boot menu:** every boot starts with a short menu on the panel (a 10 second countdown, then Steam starts by itself). Press any button to stay
-  in it: Steam or desktop mode, sleep, GPU Direct3D, USB debugging, SSH, network info, update check, restart and power off, all with the d-pad and A.
+  in it: Steam or desktop mode, Wi-Fi (scan and join, with an on-screen keyboard: A types, B deletes, Y space, X capitals, L1/R1 symbols,
+  Start done), sleep, GPU Direct3D, USB debugging, SSH, network info, update check, restart and power off, all with the d-pad and A. Until Steam is
+  installed and while there is no network, the menu stays open on Wi-Fi instead of counting down.
   `PREFLIGHT=0` in `/etc/steam-session.conf` turns it off.
 - **Games:** Direct3D 9, 10 and 11 run on the GPU (a Vulkan driver and DXVK download on the first start), so many titles are playable. Memory is the
   limit for big ones. See [docs/games.md](docs/games.md) for what runs.
