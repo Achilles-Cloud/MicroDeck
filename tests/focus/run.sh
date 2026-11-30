@@ -14,6 +14,18 @@ sleep 2
 # the preflight menu picks its default item when the countdown ends (no pad here, so nothing stops it)
 tab=$(printf '\t')
 [ "$(printf 'a%sOne\nb%sTwo\n' "$tab" "$tab" | DISPLAY=:99 timeout 10 /tmp/mdeck-menu -s 1 -d 1)" = b ] || fail "mdeck-menu did not pick the default item when the countdown ended"
+# a list longer than the screen: up from the first item wraps to the last one, which scrolls into view
+long=$(for i in $(seq 0 29); do printf 'i%s%sItem %s\n' "$i" "$tab" "$i"; done)
+[ "$(echo "$long" | DISPLAY=:99 MDECK_MENU_KEYS="up a" timeout 10 /tmp/mdeck-menu)" = i29 ] || fail "mdeck-menu did not wrap to the last of 30 items"
+[ "$(echo "$long" | DISPLAY=:99 MDECK_MENU_KEYS="b" timeout 10 /tmp/mdeck-menu)" = back ] || fail "mdeck-menu B did not answer back"
+# the on-screen keyboard starts on q: q, w, capitals, W; Y types a space, B deletes it, L1 opens the symbols (")" where w was)
+kb() { DISPLAY=:99 MDECK_MENU_KEYS="$1" timeout 10 /tmp/mdeck-menu -k -t Test "${@:2}" </dev/null; }
+[ "$(kb "a right a x a y b lb a start")" = "qwW)" ] || fail "keyboard typed '$(kb "a right a x a y b lb a start")', want qwW)"
+# down three rows from q reaches the bottom row; two to the right is Space
+[ "$(kb "down down down right right a a start")" = "  " ] || fail "keyboard bottom row navigation"
+[ "$(kb "a start" -p)" = q ] || fail "masked keyboard did not return the text"
+kb "b" >/dev/null && fail "B on an empty field did not cancel"
+kb "a select" >/dev/null && fail "Select did not cancel"
 export DISPLAY=:99
 openbox >/dev/null 2>&1 &
 sleep 2

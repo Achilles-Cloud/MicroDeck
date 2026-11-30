@@ -1,0 +1,42 @@
+#!/bin/bash
+# mdeck-wifi-join SSID [SECURITY]: joins a Wi-Fi network, the password (if any) read from the first line of stdin.
+# The password goes straight into a NetworkManager keyfile: on a command line sudo would log it to the journal.
+# `nmcli dev wifi connect` is not used: when a profile for the same network exists (wifi.txt's mdeck-wifi) it edits that
+# profile and NetworkManager rejects the edit ("key-mgmt: property is missing").
+# SECURITY is nmcli's SECURITY column: empty or "--" is an open network, WPA3 alone means SAE.
+set -u
+ssid=$1 security=${2:-}
+pw=
+[ -n "$security" ] && [ "$security" != "--" ] && IFS= read -r pw
+dir=${MDECK_NM_DIR:-/etc/NetworkManager/system-connections}
+uuid=$(cat /proc/sys/kernel/random/uuid)
+file=$dir/mdeck-$uuid.nmconnection
+
+# keyfile values are GLib key-file strings: backslash, newline, tab and a leading space are escaped
+esc() { local s=${1//\\/\\\\}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\\t}; [ "${s:0:1}" = " " ] && s="\\s${s:1}"; printf '%s' "$s"; }
+
+umask 077
+{
+  printf '[connection]\nid=%s\nuuid=%s\ntype=wifi\nautoconnect=true\n\n' "$(esc "$ssid")" "$uuid"
+  printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$(esc "$ssid")"
+  if [ -n "$pw" ]; then
+    km=wpa-psk
+    case $security in *WPA3*) case $security in *WPA2*|*WPA1*) ;; *) km=sae ;; esac ;; esac
+    printf '[wifi-security]\nkey-mgmt=%s\npsk=%s\n\n' "$km" "$(esc "$pw")"
+  fi
+  printf '[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
+} >"$file"
+chmod 600 "$file"
+
+nmcli connection load "$file" || { rm -f "$file"; exit 1; }
+if ! out=$(timeout 60 nmcli -w 50 connection up uuid "$uuid" 2>&1); then
+  nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || rm -f "$file"
+  printf '%s\n' "$out" >&2
+  exit 1
+fi
+# older profiles for the same network would race this one with a stale password
+nmcli -t -f UUID,TYPE connection show | while IFS=: read -r other type; do
+  [ "$type" = 802-11-wireless ] && [ "$other" != "$uuid" ] || continue
+  [ "$(nmcli -e no -g 802-11-wireless.ssid connection show uuid "$other" 2>/dev/null)" = "$ssid" ] && nmcli connection delete uuid "$other" >/dev/null 2>&1
+done
+exit 0
