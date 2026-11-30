@@ -8,7 +8,7 @@ if [ ! -f /.dockerenv ]; then
   exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -v "$(pwd -W 2>/dev/null || pwd):/w" -v microdeck-uboot-sandbox:/src -w /w \
     debian:trixie bash -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq >/dev/null
       apt-get install -y -qq make gcc bison flex bc python3 python3-pyelftools python3-setuptools libssl-dev libgnutls28-dev uuid-dev \
-        swig python3-dev efitools device-tree-compiler curl dosfstools mtools fdisk >/dev/null 2>&1; tools/test-bootcmd.sh'
+        swig python3-dev efitools device-tree-compiler curl dosfstools mtools fdisk >/dev/null 2>&1; bash tools/test-bootcmd.sh'
 fi
 
 ub=/src/u-boot-2026.01
