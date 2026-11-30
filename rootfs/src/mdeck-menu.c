@@ -190,7 +190,7 @@ struct ui {
     Window win;
     GC gc;
     XftDraw *xd;
-    XftFont *big, *font;
+    XftFont *big, *font, *small;
     XftColor fg, dark, dim;
     int w, h, margin;
 };
@@ -210,6 +210,7 @@ static void ui_open(struct ui *u)
     u->font = XftFontOpen(u->dpy, scr, XFT_FAMILY, XftTypeString, "DejaVu Sans", XFT_PIXEL_SIZE, XftTypeDouble, (double)px, NULL);
     u->big = XftFontOpen(u->dpy, scr, XFT_FAMILY, XftTypeString, "DejaVu Sans", XFT_WEIGHT, XftTypeInteger, XFT_WEIGHT_BOLD, XFT_PIXEL_SIZE,
                          XftTypeDouble, (double)(px * 3 / 2), NULL);
+    u->small = XftFontOpen(u->dpy, scr, XFT_FAMILY, XftTypeString, "DejaVu Sans", XFT_PIXEL_SIZE, XftTypeDouble, (double)(px * 3 / 4), NULL);
     u->xd = XftDrawCreate(u->dpy, u->win, DefaultVisual(u->dpy, scr), DefaultColormap(u->dpy, scr));
     XftColorAllocName(u->dpy, DefaultVisual(u->dpy, scr), DefaultColormap(u->dpy, scr), "#f0f0f0", &u->fg);
     XftColorAllocName(u->dpy, DefaultVisual(u->dpy, scr), DefaultColormap(u->dpy, scr), "#101418", &u->dark);
@@ -245,18 +246,60 @@ static int header(struct ui *u, const char *title, const char *msg)
     if (msg && msg[0]) {
         char buf[1024];
         snprintf(buf, sizeof buf, "%s", msg);
+        int room = u->w - 2 * u->margin;
         for (char *line = strtok(buf, "\n"); line; line = strtok(NULL, "\n")) {
-            y += u->font->height;
-            text(u, u->font, &u->dim, u->margin, y, line);
+            /* greedy word wrap; a single word wider than the screen gets a line of its own */
+            char *p = line;
+            while (*p) {
+                char *end = p, *fit = NULL;
+                for (;;) {
+                    char *next = end;
+                    while (*next == ' ') next++;
+                    while (*next && *next != ' ') next++;
+                    char c = *next;
+                    *next = 0;
+                    int w = text_width(u, u->font, p);
+                    *next = c;
+                    if (w > room && fit) break;
+                    fit = next;
+                    if (!*next || w > room) break;
+                    end = next;
+                }
+                char c = *fit;
+                *fit = 0;
+                y += u->font->height;
+                text(u, u->font, &u->dim, u->margin, y, p);
+                *fit = c;
+                p = fit;
+                while (*p == ' ') p++;
+            }
         }
         y += u->font->height / 2;
     }
     return y;
 }
 
+/* s cut to fit in room pixels, with an ellipsis */
+static const char *fitted(struct ui *u, XftFont *f, const char *s, int room, char *buf, size_t size)
+{
+    if (text_width(u, f, s) <= room) return s;
+    size_t n = strlen(s);
+    if (n >= size - 4) n = size - 4;
+    for (; n > 0; n--) {
+        if ((s[n] & 0xc0) == 0x80) continue;  // not inside a UTF-8 sequence
+        memcpy(buf, s, n);
+        strcpy(buf + n, "\xe2\x80\xa6");
+        if (text_width(u, f, buf) <= room) return buf;
+    }
+    return "";
+}
+
 static void footer(struct ui *u, const char *s)
 {
-    text(u, u->font, &u->dim, u->margin, u->h - u->margin / 2, s);
+    int room = u->w - 2 * u->margin;
+    XftFont *f = text_width(u, u->font, s) <= room ? u->font : u->small;
+    char buf[256];
+    text(u, f, &u->dim, u->margin, u->h - u->margin / 2, fitted(u, f, s, room, buf, sizeof buf));
     XFlush(u->dpy);
 }
 
@@ -275,7 +318,9 @@ static void draw_list(struct ui *u, int sel, const char *title, const char *msg,
     for (int i = list_top; i < nitems && i < list_top + rows; i++) {
         int top = y + (i - list_top) * rh;
         if (i == sel) fill(u, 0xf0b030, u->margin / 2, top, u->w - u->margin, rh - 3);
-        text(u, u->font, i == sel ? &u->dark : &u->fg, u->margin, top + (rh + u->font->ascent - u->font->descent) / 2 - 1, items[i].label);
+        char buf[512];
+        text(u, u->font, i == sel ? &u->dark : &u->fg, u->margin, top + (rh + u->font->ascent - u->font->descent) / 2 - 1,
+             fitted(u, u->font, items[i].label, u->w - 2 * u->margin, buf, sizeof buf));
     }
     if (list_top > 0) text(u, u->font, &u->dim, u->w - u->margin, y - 2, "\xe2\x96\xb2");
     if (list_top + rows < nitems) text(u, u->font, &u->dim, u->w - u->margin, y + rows * rh, "\xe2\x96\xbc");
