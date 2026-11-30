@@ -67,3 +67,11 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
   about 160-220 MB of RAM is unevictable (GPU buffers pinned by the Mali driver) and zram stores its data in RAM too.
 - Launch time depends on what else Steam is doing. A launch of Castle Crashers took 375 s while two stalled multi-GB installs sat in Steam's queue (Steam's UI and client used 70 % and 15 % of a core
   for them) and 98 s once they were deleted. A download in progress also fills RAM and made SSH answer with banner timeouts. Finish or cancel installs before testing a launch.
+
+## Where a launch's time goes (Castle Crashers, clean second launch, 98 s, 2026-11-29)
+A launch is two Proton sessions in two pressure-vessel containers, the first of them Steam's install-script pass (`reaper SteamLaunch AppId=<id> Install=1`, then
+`proton run iscriptevaluator.exe legacycompat\evaluatorscript_<id>.vdf`):
+- 0-4 s Steam, 4-11 s pressure-vessel (capsule library capture, ldconfig), 11-26 s Proton's setup, 26-43 s Wine boot (services, explorer, steam.exe) for the evaluator;
+- 43-56 s a second container and 56-92 s a second Proton session and Wine boot for the game, whose process (`castle.exe`) starts at 92 s and writes its first DXVK log at 101 s.
+`mdeck-patch-proton` (run by `run-steam.sh` at every Steam start, idempotent) patches the pinned Proton's `proton` script so that, once a game's prefix exists, the install-script
+pass does its work once more and is then skipped: it returns at once, leaving only the container Steam builds for it. Castle Crashers: 98 s to the front before, 67 s after.

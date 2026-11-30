@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+"""Patches the pinned Proton's `proton` script (run by run-steam.sh at every Steam start; does nothing when the patch is in place).
+
+Steam starts every game launch with an extra Proton session that runs iscriptevaluator.exe (the install-script pass, `AppId=<id> Install=1`): a whole
+pressure-vessel container and Wine boot, about 30 s on this CPU, repeated at every launch. Once the game's prefix exists, the first extra run does the work
+and every later one exits at once (Castle Crashers: 98 s to the front, 67 s with the patch).
+"""
+import os
+import sys
+
+MARK = "MicroDeck: install-script evaluator shortcut"
+ANCHOR = """    g_proton = Proton(os.path.dirname(sys.argv[0]))
+
+    g_proton.cleanup_legacy_dist()"""
+PATCH = """    # MicroDeck: install-script evaluator shortcut. Steam runs iscriptevaluator.exe through a whole Proton session at the start of every launch;
+    # once the prefix exists the first extra run does the work and every later one exits at once.
+    if len(sys.argv) > 2 and sys.argv[1] == "run" and "iscriptevaluator.exe" in sys.argv[2]:
+        _data = os.environ["STEAM_COMPAT_DATA_PATH"]
+        _done = os.path.join(_data, "mdeck-iscript-done")
+        if os.path.exists(os.path.join(_data, "pfx", "system.reg")):
+            if os.path.exists(_done):
+                sys.exit(0)
+            open(_done, "w").close()
+
+"""
+
+
+def patch(text):
+    """The patched script text, or None when it is already patched or the anchor is missing."""
+    if MARK in text or ANCHOR not in text:
+        return None
+    return text.replace(ANCHOR, PATCH + ANCHOR, 1)
+
+
+def main():
+    name = None
+    for line in open("/usr/local/share/mdeck/proton-armv8.conf"):
+        if line.startswith("PROTON_NAME="):
+            name = line.split("=", 1)[1].strip()
+    path = os.path.join(os.environ.get("MDECK_COMPAT_TOOLS", os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")), name or "", "proton")
+    if not os.path.isfile(path):
+        return
+    text = open(path).read()
+    new = patch(text)
+    if new is None:
+        if MARK not in text:
+            print("mdeck-patch-proton: %s has no known anchor, left alone" % path)
+        return
+    tmp = path + ".mdeck"
+    with open(tmp, "w") as f:
+        f.write(new)
+    os.chmod(tmp, os.stat(path).st_mode)
+    os.replace(tmp, path)
+    print("mdeck-patch-proton: patched %s" % path)
+
+
+if __name__ == "__main__":
+    main()

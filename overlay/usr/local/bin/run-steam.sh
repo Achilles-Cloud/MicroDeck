@@ -28,6 +28,8 @@ if [ ! -x "$root/steamrtarm64/steam" ] || [ ! -f "$root/compatibilitytools.d/$(.
   setup_ui 100 "Starting Steam..."
   setup_ui_end
 fi
+# Steam runs a whole extra Proton session at the start of every launch (the install-script pass); skip it after the first one (docs/games.md)
+/usr/local/bin/mdeck-patch-proton >>"$log" 2>&1 || true
 # GPU Direct3D: PanVK (Vulkan on the Mali) and a DXVK-Sarek build that runs on it, for the D3D10/11 games that WineD3D cannot do. Installed once (and
 # again when the pack or the Proton tool changes); without it those games run DXVK on llvmpipe, which is slow. GPU_D3D=0 turns it off.
 if [ "${GPU_D3D:-1}" = 1 ] && [ -f "$root/compatibilitytools.d/$(. /usr/local/share/mdeck/proton-armv8.conf; echo "$PROTON_NAME")/proton" ]; then
