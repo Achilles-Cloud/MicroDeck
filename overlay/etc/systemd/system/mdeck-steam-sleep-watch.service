@@ -1,0 +1,11 @@
+[Unit]
+Description=Bring Steam back when it asks for a sleep that sleep-off refuses
+After=dbus.service
+
+[Service]
+ExecStart=/usr/local/sbin/mdeck-steam-sleep-watch
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

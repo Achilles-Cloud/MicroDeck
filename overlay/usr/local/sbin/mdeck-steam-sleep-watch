@@ -1,0 +1,18 @@
+#!/bin/sh
+# Steam starts a sleep (its idle timer, Power > Sleep) by asking logind to suspend, then waits for logind's PrepareForSleep true/false pair
+# before it leaves its black "going to sleep" screen and thaws the running game. With the handheld's sleep off logind refuses
+# (SleepVerbNotSupported), no pair follows, and Steam stays black until something else wakes it. This watches the system bus for suspend
+# requests and, with sleep off, completes the handshake on Steam's side (mdeck ui-resume). With sleep on the suspend is real and the sleep
+# hook (system-sleep/mdeck-sleep) does the same after the wake.
+FLAG=${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}
+busctl monitor --system \
+  --match "type='method_call',interface='org.freedesktop.login1.Manager'" \
+  --match "type='method_call',interface='org.freedesktop.UPower'" 2>/dev/null |
+  grep --line-buffered -E 'Member=(Suspend|Sleep|SuspendThenHibernate|HybridSleep)( |$)' |
+  while read -r _; do
+    [ -f "$FLAG" ] || continue
+    logger -t mdeck-steam-sleep "suspend requested while sleep is off: resuming Steam's UI"
+    # Steam marks its UI as suspending a moment after the request is refused; ui-resume answers "idle" until then
+    systemd-run --no-block --quiet --collect --unit="mdeck-ui-resume-refused-$(date +%s)" /bin/sh -c \
+      'for i in 1 2 3 4 5 6; do sleep 2; /usr/local/bin/mdeck ui-resume 2>/dev/null | grep -q resumed && exit 0; done'
+  done
