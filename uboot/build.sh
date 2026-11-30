@@ -1,16 +1,21 @@
 #!/bin/bash
-# Builds TF-A bl31 and U-Boot for the RG40XX-H in Docker.
+# Builds TF-A bl31 and U-Boot in Docker.
 #   uboot/build.sh <variant>
 # Variants (each one is fel-debug.config plus its own fragment, on top of the RAM defconfig):
-#   card       boots extlinux from slot 1; if nothing boots, exposes the card over USB (ums)
+#   card-ddr4, card-ddr3   every Anbernic H700 handheld, one per memory type (ROCKNIX's shared DRAM set-ups): boots the model named in
+#              model.txt from slot 1; if nothing boots, exposes the card over USB (ums)
 #   fel-boot   loaded over FEL from muOS: boots extlinux from slot 2, resets to muOS on failure
 #   fel-reset  loaded over FEL: only resets (gets a device stuck in FEL back to muOS)
 # Output: out/uboot/<variant>.bin
 set -euo pipefail
 cd "$(dirname "$0")/.."
-variant=${1:?variant: card, fel-boot or fel-reset}
-cfg=${UBOOT_DEFCONFIG:-rg40xxh_2025_lpddr4_defconfig}
-[ -f "uboot/$variant.config" ] || { echo "no uboot/$variant.config"; exit 1; }
+variant=${1:?variant: card-ddr4, card-ddr3, fel-boot or fel-reset}
+cfg=${UBOOT_DEFCONFIG:-rg40xxh_2025_lpddr4_defconfig}; frag=$variant.config; dts_extra=1; sed_frag=
+case $variant in
+  card-ddr4) cfg=anbernic_rg35xx_h700_lpddr4_defconfig; frag=card.config; dts_extra=0 ;;
+  card-ddr3) cfg=anbernic_rg35xx_h700_lpddr3_defconfig; frag=card.config; dts_extra=0; sed_frag='s#/extlinux/#/extlinux/ddr3/#g' ;;
+esac
+[ -f "uboot/$frag" ] || { echo "no uboot/$frag"; exit 1; }
 exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w debian:trixie bash -c "
 set -e; export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
@@ -21,12 +26,13 @@ mkdir -p /src && cd /src
 make -s -C tfa CROSS_COMPILE=aarch64-linux-gnu- PLAT=sun50i_h616 DEBUG=0 bl31 >/dev/null
 curl -fsSL https://github.com/u-boot/u-boot/archive/v2026.01.tar.gz | tar xz && cd u-boot-2026.01
 patch -p1 -s < /w/uboot/0001-dram.patch
-cat /w/uboot/rg40xx-h-mmc2.dtsi >> dts/upstream/src/arm64/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+[ $dts_extra = 0 ] || cat /w/uboot/rg40xx-h-mmc2.dtsi >> dts/upstream/src/arm64/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
 cp /w/uboot/$cfg configs/
 make -s CROSS_COMPILE=aarch64-linux-gnu- $cfg
-cat /w/uboot/fel-debug.config /w/uboot/$variant.config >> .config
+cat /w/uboot/fel-debug.config >> .config
+sed -e '$sed_frag' /w/uboot/$frag >> .config
 make -s CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
-grep -E 'SUNXI_DRAM_H616_LP|SLOT_EXTRA|BOOTCOMMAND=' .config
+grep -E 'SUNXI_DRAM_H616_LP|SLOT_EXTRA|BOOTCOMMAND=|AXP_DISABLE_BOOT_ON_POWERON' .config
 make -s -j\$(nproc) CROSS_COMPILE=aarch64-linux-gnu- BL31=/src/tfa/build/sun50i_h616/release/bl31.bin SCP=/dev/null
 mkdir -p /w/out/uboot && cp u-boot-sunxi-with-spl.bin /w/out/uboot/$variant${UBOOT_SUFFIX:-}.bin
 ls -la /w/out/uboot/$variant${UBOOT_SUFFIX:-}.bin
