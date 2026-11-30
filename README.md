@@ -18,7 +18,7 @@ One image runs on every Anbernic H700 handheld; you name your model in `model.tx
 | RG28XX | `rg28xx` | no, USB network only |
 | RG SP | `rg-sp` | yes |
 
-MicroDeck was developed on the RG40XX-H and RG28XX. The others run the same kernel and drivers with their own device trees and screen
+Tested on the RG40XX-H and RG35XX SP (MicroDeck was first developed on the RG40XX-H and RG28XX). The others run the same kernel and drivers with their own device trees and screen
 setup (from ROCKNIX); reports are welcome. Some came with a second kind of screen that nothing outside tells apart: if the screen
 stays black or shows garbage, hold power for 10 seconds and try the `-rev6-panel` or `-v2-panel` name.
 
