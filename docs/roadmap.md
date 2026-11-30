@@ -200,7 +200,12 @@ once Steam and Proton are on the card), the RK3568 SPL and watchdog specifics.
 
 ## 6. Release
 - [ ] Release images on GitHub with an install guide (flash, first boot, recovery).
-- [ ] Other H700 devices (RG35XX family, RG40XX-V): DTB and DRAM per device.
+- [ ] Other H700 devices (RG35XX family, RG40XX-V, RG34XX, RG CubeXX, RG SP), as OneCart does (2026-11-30): one DDR4 and one DDR3 image
+      with ROCKNIX's shared DRAM set-ups (`uboot/build.sh card-ddr4|card-ddr3`), every Anbernic H700 device tree (DDR3 copies at 1.2 V on
+      DCDC3), and `model.txt` on the boot partition naming `extlinux/<model>.conf` (`tools/test-bootcmd.sh` runs the boot command in U-Boot's
+      sandbox). Updates keep `model.txt` and install every model's files; gamescope takes the screen size from the rotated output;
+      InputPlumber matches every `anbernic,rg*` board; the SP lid sleeps through logind. Open: hardware tests on the RG40XX-H (boot and memory
+      stability on ROCKNIX's shared DDR4 values instead of its own), RG28XX and RG35XX SP.
 - [x] Ethernet over the USB cable for devices without Wi-Fi (RG28XX): `usb-gadget` adds a CDC-NCM function when the board has no
       `wlan0` (or `/boot/firmware/usbnet` exists); Windows, macOS and Linux bind it without a driver. NetworkManager profile
       `mdeck-usb` (udev override `86-mdeck-usb.rules` because Debian hides gadget interfaces) takes DHCP when the PC shares its
