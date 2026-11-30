@@ -38,9 +38,11 @@ class PreflightTest(unittest.TestCase):
                    "  *'STATE general'*) cat " + self.nm_state + " ;;\n"
                    "  *'active,ssid dev wifi'*) grep -q '^connected' " + self.nm_state + " && echo 'yes:Home:Net' ;;\n"
                    "  *'dev wifi list'*) printf '%s\\n' ':40:WPA2:Home:Net' ' :80:WPA2:Home:Net' ':60::Cafe' ':55:WPA1 WPA2:' ;;\n"
-                   "  *'dev wifi connect'*) [ \"$6\" = right ] || { echo 'Error: Secrets were required, but not provided.'; exit 4; }\n"
-                   "                        echo connected >" + self.nm_state + " ;;\n"
                    "esac\n")
+        # the join helper: the password arrives on stdin, never as an argument
+        self.write("mdeck-wifi-join", "#!/bin/bash\nIFS= read -r pw\necho \"join $1 [$2] pw=$pw args=$#\" >>" + self.calls + "\n"
+                   "[ -z \"$2\" ] || [ \"$pw\" = right ] || { echo 'Error: Secrets were required, but not provided.' >&2; exit 4; }\n"
+                   "echo connected >" + self.nm_state + "\n")
         self.write("sudo", "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n")
         self.write("systemctl", "#!/bin/sh\necho \"systemctl $*\" >>" + self.calls + "\n[ \"$1\" = is-active ] && exit 1\nexit 0\n")
         self.write("mdeck-sleep", "#!/bin/sh\necho \"mdeck-sleep $*\" >>" + self.calls + "\n")
@@ -60,7 +62,7 @@ class PreflightTest(unittest.TestCase):
         environ = dict(os.environ, HOME=self.home, PATH=self.bin + ":" + os.environ["PATH"], MDECK_PREFLIGHT_FLAG=self.flag, MDECK_CONF=self.conf)
         environ.update(env)
         # the script sources /etc/steam-session.conf for PREFLIGHT*: point it at the test conf through a sed on a copy
-        script = open(SCRIPT).read().replace(". /etc/steam-session.conf", ". " + self.conf).replace("/usr/local/sbin/mdeck-sleep", "mdeck-sleep")
+        script = open(SCRIPT).read().replace(". /etc/steam-session.conf", ". " + self.conf).replace("/usr/local/sbin/mdeck-sleep", "mdeck-sleep").replace("/usr/local/sbin/mdeck-wifi-join", "mdeck-wifi-join")
         copy = os.path.join(self.root, "mdeck-preflight")
         with open(copy, "w") as f:
             f.write(script)
@@ -119,8 +121,9 @@ class PreflightTest(unittest.TestCase):
         result = self.run_preflight(["wifi", "n0", "wrong", "back", "n0", "right", "back", "steam"], **self.wifi_env(steam_installed=True))
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = open(self.calls).read()
-        self.assertIn("nmcli dev wifi connect Home:Net password wrong", calls)
-        self.assertIn("nmcli dev wifi connect Home:Net password right", calls)
+        self.assertIn("join Home:Net [WPA2] pw=wrong args=2", calls)
+        self.assertIn("join Home:Net [WPA2] pw=right args=2", calls)
+        self.assertNotIn("password", calls)
         menus = open(self.calls + ".menu").read().splitlines()
         self.assertIn("-k -p", menus[2])   # the password keyboard, masked
         self.assertEqual(menus[-1].count("-s 0"), 1)
@@ -129,7 +132,7 @@ class PreflightTest(unittest.TestCase):
         # the list: n0 Home:Net (80), n1 Cafe (60, open); the nameless network is left out
         self.run_preflight(["wifi", "n1", "back", "steam"], **self.wifi_env(steam_installed=True))
         calls = open(self.calls).read()
-        self.assertIn("nmcli dev wifi connect Cafe\n", calls)
+        self.assertIn("join Cafe [] pw= args=2", calls)
         self.assertNotIn(" -k ", open(self.calls + ".menu").read())
 
     def test_first_start_without_a_network_waits_on_wifi(self):

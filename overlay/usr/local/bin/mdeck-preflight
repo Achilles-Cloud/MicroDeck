@@ -57,7 +57,7 @@ wifi() {
     list=$(sudo -n nmcli -t -e no -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan yes 2>/dev/null |
       awk -F: '{ ssid = $0; sub(/^[^:]*:[^:]*:[^:]*:/, "", ssid); if (ssid == "") next
                  if (!(ssid in sig) || $2 + 0 > sig[ssid]) { sig[ssid] = $2 + 0; sec[ssid] = $3; use[ssid] = $1 } }
-               END { for (s in sig) printf "%d\037%s\037%s\037%s\n", sig[s], (sec[s] == "" || sec[s] == "--") ? "" : "secured", use[s], s }' |
+               END { for (s in sig) printf "%d\037%s\037%s\037%s\n", sig[s], (sec[s] == "--") ? "" : sec[s], use[s], s }' |
       sort -t $'\x1f' -k1,1nr | head -40)
     done_busy
     n=0
@@ -84,18 +84,15 @@ wifi() {
       pw=$(mdeck-menu -k -p -t "Wi-Fi" -m "$msg") || continue
     fi
     busy "Wi-Fi" "Joining $ssid..."
-    if [ -n "$pw" ]; then
-      out=$(sudo -n timeout 60 nmcli dev wifi connect "$ssid" password "$pw" 2>&1)
-    else
-      out=$(sudo -n timeout 60 nmcli dev wifi connect "$ssid" 2>&1)
-    fi
+    # the password goes on stdin: sudo logs its command line
+    out=$(printf '%s\n' "$pw" | sudo -n /usr/local/sbin/mdeck-wifi-join "$ssid" "$secure" 2>&1)
     local rc=$?
     done_busy
     if [ "$rc" = 0 ]; then
       info "Connected to $ssid." "Address: $(hostname -I 2>/dev/null | awk '{print $1}')"
       return
     fi
-    info "Could not join $ssid." "$(printf '%s\n' "$out" | tail -1 | cut -c1-120)" "Check the password and try again."
+    info "Could not join $ssid." "$(printf '%s\n' "$out" | grep -v '^$' | tail -1 | sed 's/^Error: //' | cut -c1-160)" "Check the password and try again."
   done
 }
 
