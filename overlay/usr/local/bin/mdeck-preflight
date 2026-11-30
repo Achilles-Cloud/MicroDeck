@@ -1,10 +1,13 @@
 #!/bin/bash
 # Preflight menu, run by steam-session-x once per boot before Steam starts: a pad-driven list (mdeck-menu) with a countdown, so the usual switches
-# (desktop or Steam, sleep, GPU Direct3D, USB debugging, SSH, updates, power) can be set without a PC. Doing nothing for PREFLIGHT_SECONDS starts Steam.
+# (desktop or Steam, Wi-Fi, sleep, GPU Direct3D, USB debugging, SSH, updates, power) can be set without a PC. Doing nothing for PREFLIGHT_SECONDS
+# starts Steam. On the first start with no network (Steam not installed yet) there is no countdown and Wi-Fi is highlighted.
 # Settings in /etc/steam-session.conf: PREFLIGHT=0 turns the menu off, PREFLIGHT_SECONDS=10 is the countdown.
 . /etc/steam-session.conf 2>/dev/null
 done_flag=${MDECK_PREFLIGHT_FLAG:-/run/mdeck-preflight-done}
 conf=${MDECK_CONF:-/etc/steam-session.conf}
+wifi_dev=${MDECK_WIFI_DEV:-/sys/class/net/wlan0}
+steam_bin=${MDECK_STEAM_BIN:-$HOME/.local/share/Steam/steamrtarm64/steam}
 [ "${PREFLIGHT:-1}" = 1 ] || exit 0
 [ -e "$done_flag" ] && exit 0   # a restart of the session (Steam crashed, power menu) goes straight back to Steam
 sudo -n touch "$done_flag" 2>/dev/null || true
@@ -12,7 +15,8 @@ command -v mdeck-menu >/dev/null || exit 0
 
 secs=${PREFLIGHT_SECONDS:-10}
 msg=$(mktemp -p /tmp mdeck-preflight.XXXXXX)
-trap 'rm -f "$msg"' EXIT
+waitpid=
+trap 'rm -f "$msg"; [ -n "$waitpid" ] && kill "$waitpid" 2>/dev/null' EXIT
 
 onoff() { if [ "$1" = 1 ]; then echo on; else echo off; fi; }
 conf_value() { grep -E "^$1=" "$conf" 2>/dev/null | tail -1 | cut -d= -f2-; }
@@ -24,6 +28,8 @@ toggle_conf() {  # toggle_conf KEY DEFAULT
   if [ "$cur" = 1 ]; then conf_set "$1" 0; else conf_set "$1" 1; fi
 }
 active() { systemctl is-active --quiet "$1" && echo 1 || echo 0; }
+wifi_ssid() { nmcli -t -e no -f active,ssid dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1; }
+online() { [ "$(nmcli -t -f STATE general 2>/dev/null)" = connected ]; }
 
 state() {  # current values, one per line, for the labels
   [ -f "${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}" ] && sleep_on=0 || sleep_on=1
@@ -36,43 +42,116 @@ info() {  # info TEXT...: show a message with one way back
   printf '%s\n' "$@" >"$msg"
   printf 'back\tBack\n' | mdeck-menu -t "MicroDeck" -m "$msg" >/dev/null
 }
+busy() {  # busy TITLE TEXT...: a screen without input while something runs; done ends it
+  printf '%s\n' "${@:2}" >"$msg"
+  mdeck-menu -w -t "$1" -m "$msg" & waitpid=$!
+}
+done_busy() { [ -n "$waitpid" ] && kill "$waitpid" 2>/dev/null; wait "$waitpid" 2>/dev/null; waitpid=; }
 
-sel=0
+# Wi-Fi: networks in range, strongest first; a password on the on-screen keyboard; NetworkManager keeps what joins.
+wifi() {
+  local list n i choice ssid secure pw out
+  while :; do
+    busy "Wi-Fi" "Searching for networks..."
+    # IN-USE:SIGNAL:SECURITY:SSID, unescaped: the name is last so a colon in it stays part of it
+    list=$(sudo -n nmcli -t -e no -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan yes 2>/dev/null |
+      awk -F: '{ ssid = $0; sub(/^[^:]*:[^:]*:[^:]*:/, "", ssid); if (ssid == "") next
+                 if (!(ssid in sig) || $2 + 0 > sig[ssid]) { sig[ssid] = $2 + 0; sec[ssid] = $3; use[ssid] = $1 } }
+               END { for (s in sig) printf "%d\037%s\037%s\037%s\n", sig[s], (sec[s] == "" || sec[s] == "--") ? "" : "secured", use[s], s }' |
+      sort -t $'\x1f' -k1,1nr | head -40)
+    done_busy
+    n=0
+    items=
+    # fields split on the unit separator: a tab is whitespace to read, so an empty field would vanish
+    while IFS=$'\x1f' read -r sig sec use name; do
+      [ -n "$name" ] || continue
+      ssids[n]=$name; secures[n]=$sec
+      label="$name   $sig %"; [ -n "$sec" ] || label="$label, open"; [ "$use" = "*" ] && label="$label, connected"
+      items+="n$n"$'\t'"$label"$'\n'
+      n=$((n + 1))
+    done <<<"$list"
+    if [ "$n" = 0 ]; then printf 'No networks found.\n' >"$msg"; else printf 'Choose a network.\n' >"$msg"; fi
+    items+="rescan"$'\t'"Search again"$'\n'"back"$'\t'"Back"$'\n'
+    choice=$(printf '%s' "$items" | mdeck-menu -t "Wi-Fi" -m "$msg") || return
+    case $choice in
+      rescan) continue ;;
+      n[0-9]*) i=${choice#n} ;;
+      *) return ;;
+    esac
+    ssid=${ssids[i]}; secure=${secures[i]}; pw=
+    if [ -n "$secure" ]; then
+      printf 'Password for %s\n' "$ssid" >"$msg"
+      pw=$(mdeck-menu -k -p -t "Wi-Fi" -m "$msg") || continue
+    fi
+    busy "Wi-Fi" "Joining $ssid..."
+    if [ -n "$pw" ]; then
+      out=$(sudo -n timeout 60 nmcli dev wifi connect "$ssid" password "$pw" 2>&1)
+    else
+      out=$(sudo -n timeout 60 nmcli dev wifi connect "$ssid" 2>&1)
+    fi
+    local rc=$?
+    done_busy
+    if [ "$rc" = 0 ]; then
+      info "Connected to $ssid." "Address: $(hostname -I 2>/dev/null | awk '{print $1}')"
+      return
+    fi
+    info "Could not join $ssid." "$(printf '%s\n' "$out" | tail -1 | cut -c1-120)" "Check the password and try again."
+  done
+}
+
+first_setup=0
+if [ -e "$wifi_dev" ] && [ ! -x "$steam_bin" ]; then
+  # NetworkManager may still be bringing up a saved network
+  for i in 1 2 3 4 5 6 7 8 9 10; do online && break; [ "$(nmcli -t -f STATE general 2>/dev/null)" = connecting ] || break; sleep 1; done
+  online || first_setup=1
+fi
+[ "$first_setup" = 1 ] && secs=0
+sel=steam
+[ "$first_setup" = 1 ] && sel=wifi
 while :; do
   state
-  items=$(printf '%s\t%s\n' \
-    steam "Start Steam" \
-    desktop "Desktop mode" \
-    sleep "Sleep: $(onoff $sleep_on)" \
-    gpu "GPU Direct3D: $(onoff "$gpu")" \
-    blur "Steam menu blur: $(onoff "$blur")" \
-    usb "USB debugging (adb): $(onoff "$usb")" \
-    ssh "SSH: $(onoff "$ssh")" \
-    net "Network info" \
-    update "Check for updates" \
-    reboot "Restart" \
-    poweroff "Power off")
+  ids=(steam desktop)
+  labels=("Start Steam" "Desktop mode")
+  if [ -e "$wifi_dev" ]; then
+    s=$(wifi_ssid)
+    ids+=(wifi); labels+=("Wi-Fi: ${s:-not connected}")
+  fi
+  ids+=(sleep gpu blur usb ssh net update reboot poweroff)
+  labels+=("Sleep: $(onoff $sleep_on)" "GPU Direct3D: $(onoff "$gpu")" "Steam menu blur: $(onoff "$blur")" "USB debugging (adb): $(onoff "$usb")"
+           "SSH: $(onoff "$ssh")" "Network info" "Check for updates" "Restart" "Power off")
+  items=
+  first=0
+  for k in "${!ids[@]}"; do
+    items+="${ids[k]}"$'\t'"${labels[k]}"$'\n'
+    [ "${ids[k]}" = "$sel" ] && first=$k
+  done
+  if [ "$first_setup" = 1 ] && ! online; then
+    printf 'Not connected to the internet yet: setting up needs it.\nChoose Wi-Fi to join a network.\n' >"$msg"
+  else
+    : >"$msg"
+  fi
   # the countdown only runs on the first pass: after a toggle the menu waits for the user
-  choice=$(echo "$items" | mdeck-menu -t "MicroDeck" -s "$secs" -d 0 -i "$sel") || choice=steam
+  choice=$(printf '%s' "$items" | mdeck-menu -t "MicroDeck" -m "$msg" -s "$secs" -d 0 -i "$first") || choice=steam
   secs=0
   [ -n "$choice" ] || choice=steam
+  sel=$choice
   case $choice in
     steam|back) exit 0 ;;
     desktop) mkdir -p "$HOME/.config/mdeck" && echo desktop >"$HOME/.config/mdeck/session"; exit 0 ;;
-    sleep) if [ "$sleep_on" = 1 ]; then sudo -n /usr/local/sbin/mdeck-sleep off >/dev/null; else sudo -n /usr/local/sbin/mdeck-sleep on >/dev/null; fi; sel=2 ;;
-    gpu) toggle_conf GPU_D3D 1; sel=3 ;;
-    blur) toggle_conf UI_BLUR 0; sel=4 ;;
-    usb) if [ "$usb" = 1 ]; then sudo -n systemctl stop usb-gadget; else sudo -n systemctl start usb-gadget; fi; sel=5 ;;
-    ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now ssh >/dev/null 2>&1; else sudo -n systemctl enable --now ssh >/dev/null 2>&1; fi; sel=6 ;;
-    net) info "Host: $(hostname).local" "Address: $(hostname -I 2>/dev/null | awk '{print $1}')" "Wi-Fi: $(nmcli -t -f active,ssid dev wifi 2>/dev/null | grep '^yes' | cut -d: -f2 | head -1)"; sel=7 ;;
+    wifi) wifi; online && [ "$first_setup" = 1 ] && sel=steam ;;
+    sleep) if [ "$sleep_on" = 1 ]; then sudo -n /usr/local/sbin/mdeck-sleep off >/dev/null; else sudo -n /usr/local/sbin/mdeck-sleep on >/dev/null; fi ;;
+    gpu) toggle_conf GPU_D3D 1 ;;
+    blur) toggle_conf UI_BLUR 0 ;;
+    usb) if [ "$usb" = 1 ]; then sudo -n systemctl stop usb-gadget; else sudo -n systemctl start usb-gadget; fi ;;
+    ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now ssh >/dev/null 2>&1; else sudo -n systemctl enable --now ssh >/dev/null 2>&1; fi ;;
+    net) info "Host: $(hostname).local" "Address: $(hostname -I 2>/dev/null | awk '{print $1}')" "Wi-Fi: $(wifi_ssid)" ;;
     update)
       tag=$(sudo -n /usr/local/sbin/mdeck-update check 2>&1 | tail -1); rc=${PIPESTATUS[0]}
       case $rc in
         0) info "Update available: $tag" "Install it in Steam, under" "Settings > System > Check For Updates." ;;
         7) info "MicroDeck is up to date." ;;
         *) info "Could not check for updates." "$tag" ;;
-      esac
-      sel=8 ;;
+      esac ;;
     reboot) sudo -n systemctl reboot; sleep 30; exit 0 ;;
     poweroff) sudo -n systemctl poweroff; sleep 30; exit 0 ;;
     *) exit 0 ;;

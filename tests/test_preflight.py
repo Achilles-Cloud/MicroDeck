@@ -26,7 +26,21 @@ class PreflightTest(unittest.TestCase):
             f.write("STEAMOS=1\nGPU_D3D=1\n")
         self.script_file = os.path.join(self.root, "choices")
         self.calls = os.path.join(self.root, "calls")
-        self.write("mdeck-menu", "#!/bin/sh\ncat >/dev/null\nread c <" + self.script_file + "\nsed -i 1d " + self.script_file + "\nprintf '%s\\n' \"$*\" >>" + self.calls + ".menu\necho \"$c\"\n")
+        # wait screens (-w) take no answer; the others answer the next line of the script
+        self.write("mdeck-menu", "#!/bin/sh\ncase \" $* \" in *\" -w \"*) exit 0;; esac\ncase \" $* \" in *\" -k \"*) ;; *) cat >/dev/null;; esac\n"
+                   "read c <" + self.script_file + "\nsed -i 1d " + self.script_file + "\nprintf '%s\\n' \"$*\" >>" + self.calls + ".menu\necho \"$c\"\n")
+        self.nm_state = os.path.join(self.root, "nm-state")
+        with open(self.nm_state, "w") as f:
+            f.write("disconnected\n")
+        # a NetworkManager with two secured networks (one name holds a colon, and shows up twice) and an open one
+        self.write("nmcli", "#!/bin/bash\necho \"nmcli $*\" >>" + self.calls + "\n"
+                   "case \"$*\" in\n"
+                   "  *'STATE general'*) cat " + self.nm_state + " ;;\n"
+                   "  *'active,ssid dev wifi'*) grep -q '^connected' " + self.nm_state + " && echo 'yes:Home:Net' ;;\n"
+                   "  *'dev wifi list'*) printf '%s\\n' ':40:WPA2:Home:Net' ' :80:WPA2:Home:Net' ':60::Cafe' ':55:WPA1 WPA2:' ;;\n"
+                   "  *'dev wifi connect'*) [ \"$6\" = right ] || { echo 'Error: Secrets were required, but not provided.'; exit 4; }\n"
+                   "                        echo connected >" + self.nm_state + " ;;\n"
+                   "esac\n")
         self.write("sudo", "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n")
         self.write("systemctl", "#!/bin/sh\necho \"systemctl $*\" >>" + self.calls + "\n[ \"$1\" = is-active ] && exit 1\nexit 0\n")
         self.write("mdeck-sleep", "#!/bin/sh\necho \"mdeck-sleep $*\" >>" + self.calls + "\n")
@@ -89,6 +103,45 @@ class PreflightTest(unittest.TestCase):
         menu_calls = open(self.calls + ".menu").read().splitlines()
         self.assertIn("-s 7", menu_calls[0])
         self.assertIn("-s 0", menu_calls[1])
+
+    def wifi_env(self, steam_installed=False):
+        dev = os.path.join(self.root, "wlan0")
+        open(dev, "w").close()
+        steam = os.path.join(self.root, "steam")
+        if steam_installed:
+            open(steam, "w").close()
+            os.chmod(steam, 0o755)
+        return {"MDECK_WIFI_DEV": dev, "MDECK_STEAM_BIN": steam}
+
+    def test_wifi_lists_networks_strongest_first_and_joins_with_the_typed_password(self):
+        # Wi-Fi, the first network (Home:Net, 80 %), a wrong password, Back on the error, the network again, the right one, Back, Steam
+        result = self.run_preflight(["wifi", "n0", "wrong", "back", "n0", "right", "back", "steam"], **self.wifi_env(steam_installed=True))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = open(self.calls).read()
+        self.assertIn("nmcli dev wifi connect Home:Net password wrong", calls)
+        self.assertIn("nmcli dev wifi connect Home:Net password right", calls)
+        menus = open(self.calls + ".menu").read().splitlines()
+        self.assertIn("-k -p", menus[2])   # the password keyboard, masked
+        self.assertEqual(menus[-1].count("-s 0"), 1)
+
+    def test_an_open_network_joins_without_a_password(self):
+        # the list: n0 Home:Net (80), n1 Cafe (60, open); the nameless network is left out
+        self.run_preflight(["wifi", "n1", "back", "steam"], **self.wifi_env(steam_installed=True))
+        calls = open(self.calls).read()
+        self.assertIn("nmcli dev wifi connect Cafe\n", calls)
+        self.assertNotIn(" -k ", open(self.calls + ".menu").read())
+
+    def test_first_start_without_a_network_waits_on_wifi(self):
+        self.run_preflight(["steam"], conf_extra="PREFLIGHT_SECONDS=7\n", **self.wifi_env(steam_installed=False))
+        first = open(self.calls + ".menu").read().splitlines()[0]
+        self.assertIn("-s 0", first)   # no countdown into a setup that cannot download
+        self.assertIn("-i 2", first)   # Wi-Fi highlighted
+
+    def test_a_normal_start_counts_down_on_steam(self):
+        self.run_preflight(["steam"], conf_extra="PREFLIGHT_SECONDS=7\n", **self.wifi_env(steam_installed=True))
+        first = open(self.calls + ".menu").read().splitlines()[0]
+        self.assertIn("-s 7", first)
+        self.assertIn("-i 0", first)
 
 
 if __name__ == "__main__":
