@@ -22,8 +22,9 @@ find /dev/shm -maxdepth 1 -user steam \( -name "u1000-*" -o -name "fex-*" -o -na
 # scopes of earlier Steam sessions stay "failed" after a session restart
 systemctl reset-failed "session-*.scope" 2>/dev/null
 true
-# Desktop mode reads the built-in pad itself (mdeck-desktop-pad), so InputPlumber must not hold it; gaming mode needs it.
-if [ "$(cat /home/steam/.config/mdeck/session 2>/dev/null)" = desktop ]; then
+# Desktop mode and the preflight menu read the built-in pad themselves (mdeck-desktop-pad, mdeck-menu), so InputPlumber must not hold it;
+# gaming mode needs it, and steam-session-x starts it once the preflight menu hands over to Steam.
+if [ "$(cat /home/steam/.config/mdeck/session 2>/dev/null)" = desktop ] || { [ "${PREFLIGHT:-1}" = 1 ] && [ ! -e /run/mdeck-preflight-done ]; }; then
   systemctl stop inputplumber.service
 else
   systemctl start inputplumber.service
