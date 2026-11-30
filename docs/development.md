@@ -84,6 +84,9 @@ The development setup keeps muOS in slot 1 as a known-good recovery system and t
   takes screenshots over adb or SSH; `tools/push-live.sh` applies the overlay to the running device.
 - `tools/backup-steam.sh` / `tools/restore-steam.sh` keep the Steam tree (games, Proton, login) across
   reflashes; `tools/cycle.sh` chains build, flash, restore and test; `tools/reflash-slot2.sh` writes `out/microdeck-ddr4.img` to the slot-2 card and boots it.
+- A handheld running MicroDeck from slot 1 alone: `tools/slot1.sh` (the mainline kernel cannot reboot into FEL). `fel-mode on` breaks the
+  card's boot header so the boot ROM waits in FEL at every power-on; `boot <u-boot.bin>` then loads a U-Boot into RAM that boots the
+  card, so a new U-Boot is tried without writing it, and `write-uboot` / `fel-mode off` make it permanent from the running OS.
 - `tools/smoke.sh` checks every area in one go; on the device, `mdeck-gametest <appid>` launches a game from
   Steam and checks it comes to the front, the Steam menu opens over it and closes, and quitting returns
   to Big Picture. `mdeck eval` drives Steam's UI through DevTools; `mdeck pad` presses buttons on a virtual pad.

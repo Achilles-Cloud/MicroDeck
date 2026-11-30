@@ -1,11 +1,11 @@
 #!/bin/bash
-# Queues an image (default out/microdeck-rg40xx.img, or the path given) for the elevated SD writer (C:\Users\kurt\sdflash\sdflash-helper.ps1)
+# Queues an image (default out/microdeck-ddr4.img, or the path given) for the elevated SD writer (C:\Users\kurt\sdflash\sdflash-helper.ps1)
 # and waits for it to finish. The helper only ever writes to the USB card reader.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 q=/c/Users/kurt/sdflash/queue
 job=microdeck-$(date +%Y%m%d-%H%M%S)
-img=${1:-out/microdeck-rg40xx.img}
+img=${1:-out/microdeck-ddr4.img}
 [ -f "$img" ] || { echo "no $img"; exit 1; }
 cp "$img" "$q/$job.img"
 : > "$q/$job.go"
