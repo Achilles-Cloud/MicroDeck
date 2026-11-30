@@ -39,13 +39,18 @@ mdeltree -i /tmp/p1.img ::/dtbs ::/extlinux 2>/dev/null || true
 mdel -i /tmp/p1.img ::/KERNEL ::/model.txt 2>/dev/null || true
 mmd -i /tmp/p1.img ::/extlinux
 mcopy -i /tmp/p1.img /tmp/rk/KERNEL ::/KERNEL
-mcopy -s -i /tmp/p1.img /tmp/rk/device_trees ::/
+# U-Boot's fdtfile is rockchip/<board>.dtb, looked up under FDTDIR
+mmd -i /tmp/p1.img ::/device_trees ::/device_trees/rockchip
+mcopy -i /tmp/p1.img /tmp/rk/device_trees/*.dtb ::/device_trees/rockchip/
+# ROCKNIX's RK3566 kernel unpacks no gzip initramfs (it took the file for an old-style initrd): ship it uncompressed
+mcopy -i /tmp/p1.img ::/initrd.cpio.gz /tmp/initrd.cpio.gz && gzip -dc /tmp/initrd.cpio.gz > /tmp/initrd.cpio
+mdel -i /tmp/p1.img ::/initrd.cpio.gz && mcopy -i /tmp/p1.img /tmp/initrd.cpio ::/initrd.cpio
 cat > /tmp/extlinux.conf <<EOF
 TIMEOUT 1
 DEFAULT microdeck
 LABEL microdeck
   LINUX /KERNEL
-  INITRD /initrd.cpio.gz
+  INITRD /initrd.cpio
   FDTDIR /device_trees
   APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic loglevel=4 fsck.repair=yes systemd.hostname=microdeck-rg-arc
 EOF
