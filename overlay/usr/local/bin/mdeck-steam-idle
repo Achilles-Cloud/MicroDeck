@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Before Steam starts (it rewrites config.vdf while running): with the handheld's sleep off, set Steam's Power > "Sleep after" timers
+(battery and plugged in) to Disabled.
+
+Steam's idle timer puts its UI into "sleeping" and waits for the system to suspend and resume. With sleep off, logind refuses the
+suspend, nothing reports a resume, and the screen stays black until the charger is plugged in. With sleep on, the suspend is real and
+the sleep hook resumes Steam's UI (mdeck ui-resume), so the timers are left as the user set them."""
+import os
+import sys
+
+FLAG = os.environ.get("MDECK_SLEEP_FLAG", "/boot/firmware/nosleep")
+CONFIG = os.environ.get("MDECK_STEAM_CONFIG", os.path.expanduser("~/.local/share/Steam/config/config.vdf"))
+TIMERS = ("IdleSuspendBatterySeconds", "IdleSuspendACSeconds")
+
+
+def tokens(text, start, end):
+    """(kind, start, end) for each quoted string, "{" and "}" in text[start:end]."""
+    i = start
+    while i < end:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < end and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            yield "str", i, j + 1
+            i = j + 1
+        elif c in "{}":
+            yield c, i, i + 1
+            i += 1
+        else:
+            i += 1
+
+
+def child(text, key, start, end):
+    """The block "key" { ... } directly inside text[start:end] (case-insensitive key): (key start, "{" index, "}" index)."""
+    depth, prev = 0, None
+    for kind, s, e in tokens(text, start, end):
+        if kind == "{":
+            if depth == 0 and prev and text[prev[0] + 1:prev[1] - 1].lower() == key.lower():
+                open_ = s
+                d = 0
+                for k2, s2, _ in tokens(text, s, end):
+                    d += 1 if k2 == "{" else -1 if k2 == "}" else 0
+                    if d == 0:
+                        return prev[0], open_, s2
+                return None
+            depth += 1
+            prev = None
+        elif kind == "}":
+            depth -= 1
+            prev = None
+        else:
+            prev = (s, e) if depth == 0 else None
+    return None
+
+
+def set_scalar(text, start, end, key, value, indent, nl):
+    """Set "key" "value" directly inside the block text[start:end] ({ ... }), or add it before the closing brace."""
+    depth, prev = 0, None
+    for kind, s, e in tokens(text, start + 1, end):
+        if kind == "{":
+            depth += 1
+        elif kind == "}":
+            depth -= 1
+        elif depth == 0:
+            if prev is not None:
+                if text[prev[0] + 1:prev[1] - 1] == key:
+                    return text[:s] + '"%s"' % value + text[e:]
+                prev = None
+            else:
+                prev = (s, e)
+            continue
+        prev = None
+    line = text.rfind("\n", 0, end) + 1
+    return text[:line] + '%s"%s"\t\t"%s"%s' % (indent, key, value, nl) + text[line:]
+
+
+def steam_block(text):
+    block = (0, -1, len(text))
+    for key in ("InstallConfigStore", "Software", "Valve", "Steam"):
+        block = child(text, key, block[1] + 1, block[2])
+        if block is None:
+            return None
+    return block
+
+
+def disable(text):
+    nl = "\r\n" if "\r\n" in text else "\n"
+    steam = steam_block(text)
+    if steam is None:
+        return None
+    line = text.rfind("\n", 0, steam[2]) + 1
+    inner = text[line:steam[2]] + "\t"
+    if child(text, "System", steam[1] + 1, steam[2]) is None:
+        section = nl.join([inner + '"System"', inner + "{"] + [inner + '\t"%s"\t\t"0"' % t for t in TIMERS] + [inner + "}"]) + nl
+        return text[:line] + section + text[line:]
+    for t in TIMERS:
+        steam = steam_block(text)
+        system = child(text, "System", steam[1] + 1, steam[2])
+        text = set_scalar(text, system[1], system[2], t, "0", inner + "\t", nl)
+    return text
+
+
+def main():
+    if not os.path.exists(FLAG):
+        return 0
+    try:
+        with open(CONFIG, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except OSError:
+        return 0
+    new = disable(text)
+    if new is None or new == text:
+        return 0
+    tmp = CONFIG + ".mdeck-idle"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(new)
+    os.replace(tmp, CONFIG)
+    print("mdeck-steam-idle: Steam's sleep-after timers set to Disabled (sleep is off)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
