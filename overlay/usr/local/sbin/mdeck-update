@@ -15,6 +15,11 @@ cur=$(cat "${MDECK_RELEASE_FILE:-/etc/mdeck-release}" 2>/dev/null || echo dev)
 # U-Boot alone, which an update never writes), and keeps the card's model.txt.
 ASSET=microdeck-ddr4.img.xz
 say() { echo "mdeck-update: $*" >&2; }
+# Releases carry the H700 kernel and boot files only: installing one on an RK3566 handheld would leave it unbootable.
+if grep -q 'rockchip,rk3566' "${MDECK_COMPATIBLE:-/sys/firmware/devicetree/base/compatible}" 2>/dev/null; then
+  say "no releases for RK3566 handhelds yet"
+  exit 7
+fi
 
 latest() {
   mkdir -p "$STATE"
