@@ -63,6 +63,10 @@ mount -o loop,offset=$(( (16 + 256) * 1024 * 1024 )) $img /mnt/r
 base=/tmp/rk/sys/usr/lib/kernel-overlays/base/lib
 rsync -a "$base/modules/" /mnt/r/lib/modules/
 rsync -a --ignore-existing "$base/firmware/" /mnt/r/lib/firmware/
+# Steam's virtual Deck controller (USB/IP, hid-steam): ROCKNIX's kernel leaves these out (kernel/build-rk3566-modules.sh)
+[ -d out/rk3566-modules ] || { echo "no out/rk3566-modules: run kernel/build-rk3566-modules.sh"; exit 1; }
+krel=$(ls /tmp/rk/sys/usr/lib/kernel-overlays/base/lib/modules)
+mkdir -p /mnt/r/lib/modules/$krel/extra && cp out/rk3566-modules/*/*.ko /mnt/r/lib/modules/$krel/extra/
 for d in /mnt/r/lib/modules/*/; do depmod -b /mnt/r "$(basename "$d")" 2>/dev/null || true; done
 rsync -a overlay/usr/share/inputplumber/ /mnt/r/usr/share/inputplumber/
 install -m 755 overlay/usr/local/sbin/mdeck-update /mnt/r/usr/local/sbin/mdeck-update
