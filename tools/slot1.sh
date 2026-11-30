@@ -21,7 +21,10 @@ DEV=/dev/mmcblk0
 step() { echo "== $(date +%H:%M:%S) $*"; }
 
 serial() {
-  [ -n "${SERIAL:-}" ] && { echo "$SERIAL"; return; }
+  if [ -n "${SERIAL:-}" ]; then
+    [ "$(adb -s "$SERIAL" get-state 2>/dev/null)" = device ] && echo "$SERIAL"
+    return
+  fi
   adb devices | awk '$2 == "device" && $1 !~ /tls|emulator/ {print $1}' | while read -r s; do
     adb -s "$s" shell cat /etc/hostname 2>/dev/null | tr -d '\r' | grep -qE '^(microdeck-|rg40xx$)' && { echo "$s"; break; }
   done
