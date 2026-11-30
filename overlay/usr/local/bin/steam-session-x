@@ -20,7 +20,10 @@ if [ "${NESTED_GAMESCOPE:-0}" = 1 ]; then
   # Real gamescope as a fullscreen client of this Xorg, on llvmpipe (the Mali's PanVK lacks what it needs).
   # vk-fake-drm adds the one extension llvmpipe lacks; Steam and its games run in gamescope's Xwayland.
   export PATH=/usr/games:$PATH
-  exec env LD_PRELOAD=/usr/local/lib/mdeck/vk-fake-drm.so:/usr/local/lib/lse/liblse_emu.so     gamescope --backend sdl -W 640 -H 480 -r 60 -f -e --hide-cursor-delay 3000 -- /usr/local/bin/run-steam.sh
+  # the screen as mdeck-rotate left it: 640x480 on most models, 720x720 on the RG CubeXX, 720x480 on the RG34XX
+  size=$(xrandr --current 2>/dev/null | awk '/ current / {for (i = 1; i < NF; i++) if ($i == "current") {h = $(i + 3); sub(",", "", h); print $(i + 1), h; exit}}')
+  w=${size% *} h=${size#* }
+  exec env LD_PRELOAD=/usr/local/lib/mdeck/vk-fake-drm.so:/usr/local/lib/lse/liblse_emu.so     gamescope --backend sdl -W "${w:-640}" -H "${h:-480}" -r 60 -f -e --hide-cursor-delay 3000 -- /usr/local/bin/run-steam.sh
 fi
 # Gamescope-style focus: Steam picks which app is on top through GAMESCOPECTRL_BASELAYER_APPID.
 mdeck-focus &
