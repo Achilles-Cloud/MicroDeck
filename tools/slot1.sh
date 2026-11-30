@@ -9,6 +9,7 @@
 #   tools/slot1.sh reboot                  reboot the running OS (into FEL when FEL mode is on)
 #   tools/slot1.sh boot [u-boot.bin]       in FEL: load that U-Boot into RAM (default: the newest backup) and wait for the OS on adb
 #   tools/slot1.sh write-uboot <bin>       write a U-Boot to the card from the running OS and read it back; FEL mode is kept as it was
+#   tools/slot1.sh install <img[.xz]>      stage an image's boot and root partitions; the next boot installs them and keeps /home
 # A U-Boot that hangs (its memory set-up fails, for example) needs a 10 s press of the power button; the next power-on is FEL again
 # while FEL mode is on, so a known-good U-Boot can then be loaded. SERIAL picks the adb device.
 set -uo pipefail
@@ -94,5 +95,30 @@ case "${1:-status}" in
     cmp -s $OUT/readback.bin "$ub" || { step "read-back differs"; exit 1; }
     step "wrote $ub to the card (boot header $(magic))"
     ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  install)
+    # Stages an image's boot and root partitions where mdeck-update puts a download (layout contract: tools/build-image.sh); the card's
+    # initramfs writes them at the next boot and keeps /home. Unlike the updater it takes any build, dev ones included.
+    img=${2:?usage: tools/slot1.sh install <microdeck-*.img[.xz]>}
+    [ -f "$img" ] || { echo "no $img"; exit 1; }
+    mkdir -p $OUT/stage && rm -f $OUT/stage/*
+    step "splitting $img"
+    { case $img in *.xz) xz -dc "$img" ;; *) cat "$img" ;; esac; } | {
+      dd of=/dev/null bs=1M count=16 iflag=fullblock status=none
+      dd of=$OUT/stage/boot.img bs=1M count=256 iflag=fullblock status=none
+      dd of=$OUT/stage/root.img bs=1M iflag=fullblock status=none
+    }
+    [ "$(stat -c %s $OUT/stage/root.img)" = 3221225472 ] || { echo "unexpected image layout"; exit 1; }
+    s=$(serial); [ -n "$s" ] || { echo "MicroDeck is not on adb"; exit 1; }
+    u=/home/.mdeck/update
+    on_dev "rm -rf $u/root.img $u/root.chunks $u/boot $u/boot.img $u/pending $u/tries; mkdir -p $u"
+    step "pushing the root (3 GiB)"
+    adb -s "$s" push $OUT/stage/root.img $u/root.img >/dev/null || exit 1
+    adb -s "$s" push $OUT/stage/boot.img $u/boot.img >/dev/null || exit 1
+    on_dev "set -e; cd $u; /usr/local/sbin/mdeck-used-chunks root.img > root.chunks 2>/dev/null || rm -f root.chunks
+      mkdir -p boot /run/slot1-boot; mount -o loop,ro boot.img /run/slot1-boot; cp -a /run/slot1-boot/. boot/; umount /run/slot1-boot; rm boot.img
+      [ -f boot/KERNEL ] && [ -f boot/initrd.cpio.gz ]; echo dev-$(date +%Y%m%d-%H%M) > pending.tmp; sync; mv pending.tmp pending; sync"
+    rm -f $OUT/stage/*
+    step "staged $(on_dev "cat $u/pending" | tr -d '\r'); it installs at the next boot (tools/slot1.sh reboot)"
+    ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
