@@ -56,6 +56,7 @@ class PreflightTest(unittest.TestCase):
             f.write("\n".join(choices) + "\n")
         with open(self.conf, "a") as f:
             f.write(conf_extra)
+        self.write("mountpoint", "#!/bin/sh\n[ -e " + os.path.join(self.root, "no-data") + " ] && exit 1\nexit 0\n")
         environ = dict(os.environ, HOME=self.home, PATH=self.bin + ":" + os.environ["PATH"], MDECK_PREFLIGHT_FLAG=self.flag, MDECK_CONF=self.conf)
         environ.update(env)
         # the script sources /etc/steam-session.conf for PREFLIGHT*: point it at the test conf through a sed on a copy
@@ -136,6 +137,13 @@ class PreflightTest(unittest.TestCase):
         first = open(self.calls + ".menu").read().splitlines()[0]
         self.assertIn("-s 0", first)   # no countdown into a setup that cannot download
         self.assertIn("-i 2", first)   # Wi-Fi highlighted
+
+    def test_a_card_without_a_data_partition_is_called_too_small(self):
+        open(os.path.join(self.root, "no-data"), "w").close()
+        shown = os.path.join(self.root, "shown")
+        self.write("mdeck-menu", "#!/bin/sh\ncat >/dev/null\nwhile [ $# -gt 0 ]; do [ \"$1\" = -m ] && cp \"$2\" " + shown + "; shift; done\necho steam\n")
+        self.run_preflight([])
+        self.assertIn("16 GB", open(shown).read())
 
     def test_a_normal_start_counts_down_on_steam(self):
         self.run_preflight(["steam"], conf_extra="PREFLIGHT_SECONDS=7\n", **self.wifi_env(steam_installed=True))

@@ -125,7 +125,10 @@ while :; do
     items+="${ids[k]}"$'\t'"${labels[k]}"$'\n'
     [ "${ids[k]}" = "$sel" ] && first=$k
   done
-  if [ "$first_setup" = 1 ] && ! online; then
+  # firstboot leaves /home on the root filesystem when the card has no room for the data partition; Steam then fills the root
+  if ! mountpoint -q "${MDECK_HOME_MOUNT:-/home}"; then
+    printf 'This card is too small: there is no room for Steam and games.\nWrite MicroDeck to a card of 16 GB or more.\n' >"$msg"
+  elif [ "$first_setup" = 1 ] && ! online; then
     printf 'Not connected to the internet yet: setting up needs it.\nChoose Wi-Fi to join a network.\n' >"$msg"
   else
     : >"$msg"
