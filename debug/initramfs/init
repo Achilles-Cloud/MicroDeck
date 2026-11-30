@@ -32,6 +32,21 @@ note "udc: $(ls /sys/class/udc 2>/dev/null)  net: $(ls /sys/class/net | tr '\n' 
 # Nothing is mounted from the root yet, so it can be overwritten; if power fails midway, "pending" is still there and the
 # next boot does it again. The boot files go last, each through a temporary name and a rename.
 show() { echo "$*" > /dev/tty0 2>/dev/null; note "$*"; }
+install_boot() {  # install_boot NEW_BOOT_FILES BOOT_PARTITION
+  ( cd "$1" && find . -type f ) | while read -r f; do
+    case "$f" in ./extlinux/extlinux.conf|./KERNEL) continue;; esac
+    # the model chosen on this card stays
+    [ "$f" = ./model.txt ] && [ -f "$2/model.txt" ] && continue
+    mkdir -p "$2/$(dirname "$f")"; cp "$1/$f" "$2/$f.new" && mv "$2/$f.new" "$2/$f"
+  done
+  cp "$1/KERNEL" "$2/KERNEL.new" && sync && mv "$2/KERNEL.new" "$2/KERNEL"
+  # extlinux.conf is all that a card's U-Boot from before model.txt boots: it becomes the conf of the model the card names, read as
+  # U-Boot's env import does (tools/test-bootcmd.sh): leading blanks skipped, the first model= line counts
+  local model conf="$1/extlinux/extlinux.conf"
+  model=$(tr -d '\r' < "$2/model.txt" 2>/dev/null | sed -n 's/^[[:blank:]]*model=\([a-z0-9-]*\)[[:blank:]]*$/\1/p' | head -1)
+  [ -n "$model" ] && [ -f "$1/extlinux/$model.conf" ] && conf="$1/extlinux/$model.conf"
+  mkdir -p "$2/extlinux"; cp "$conf" "$2/extlinux/extlinux.conf.new" && sync && mv "$2/extlinux/extlinux.conf.new" "$2/extlinux/extlinux.conf"
+}
 data=$(findfs LABEL=microdeck-data 2>/dev/null || findfs LABEL=sxxdata 2>/dev/null)
 u=/mnt/data/.mdeck/update
 if [ -n "$boot" ] && [ -n "$data" ] && mkdir -p /mnt/data && mount -t ext4 -o rw "$data" /mnt/data 2>/dev/null; then
@@ -90,12 +105,7 @@ if [ -f $u/pending ] && [ -f $u/root.img ] && [ -d $u/boot ] && grep -q ' /mnt/d
     rm -f $u/root.chunks.all
     sync
     if [ $ok = 1 ]; then
-      ( cd $u/boot && find . -type f ) | while read -r f; do
-        case "$f" in ./extlinux/*|./KERNEL) continue;; esac
-        mkdir -p "/mnt/boot/$(dirname "$f")"; cp "$u/boot/$f" "/mnt/boot/$f.new" && mv "/mnt/boot/$f.new" "/mnt/boot/$f"
-      done
-      cp $u/boot/KERNEL /mnt/boot/KERNEL.new && sync && mv /mnt/boot/KERNEL.new /mnt/boot/KERNEL
-      cp $u/boot/extlinux/extlinux.conf /mnt/boot/extlinux/extlinux.conf.new && sync && mv /mnt/boot/extlinux/extlinux.conf.new /mnt/boot/extlinux/extlinux.conf
+      install_boot $u/boot /mnt/boot
       sync
       show "MicroDeck $(cat $u/pending) installed, restarting"
       # keep what was just installed (the rollback target of the next update) and put the release on trial
