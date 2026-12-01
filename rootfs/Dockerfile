@@ -20,10 +20,12 @@ RUN repo-add -q /microdeck/microdeck.db.tar.gz /microdeck/*.pkg.tar.* \
 FROM scratch
 COPY --from=root /newroot/ /
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# Updates come as whole images (mdeck-update): pacman on the handheld has no repositories.
-RUN sed -i '/^\[microdeck\]/,$d' /etc/pacman.conf \
+# Updates come as whole images (mdeck-update): pacman on the handheld has no repositories. The install's journal catalog hook needs a
+# /proc, which pacman -r's chroot lacks; the tmpfiles one runs again at every boot.
+RUN sed -i '/^\[microdeck\]/,$d' /etc/pacman.conf && rm -f /etc/pacman.conf.pacnew \
  && echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen && locale-gen \
- && systemd-machine-id-setup --print >/dev/null && : > /etc/machine-id
+ && journalctl --update-catalog \
+ && : > /etc/machine-id
 
 # Cortex-A53 is ARMv8.0: no LSE atomics, which the arm64 Steam client uses inline.
 COPY rootfs/src/lse_emu.c /usr/local/src/lse_emu.c

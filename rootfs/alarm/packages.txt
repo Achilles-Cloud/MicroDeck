@@ -45,6 +45,7 @@ pv
 which
 python
 gcc
+pkgconf
 avahi
 nss-mdns
 acl
