@@ -15,6 +15,6 @@ fi
 [ -n "$run" ] || { echo "no successful build or alarm-packages run on $branch"; exit 1; }
 rm -rf cache/alarm-pkgs && mkdir -p cache/alarm-pkgs
 gh run download "$run" -p 'alarm-pkg-*' -D cache/alarm-pkgs.dl
-find cache/alarm-pkgs.dl -name '*.pkg.tar.*' -exec mv {} cache/alarm-pkgs/ \;
+find cache/alarm-pkgs.dl -name 'alarm-pkg-*.tar' -exec tar -xf {} -C cache/alarm-pkgs \;
 rm -rf cache/alarm-pkgs.dl
 echo "run $run:"; ls cache/alarm-pkgs

@@ -64,11 +64,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: kernel, path: out/dl-kernel}
       - uses: actions/download-artifact@v4
-        with: {pattern: 'alarm-pkg-*', path: cache/alarm-pkgs, merge-multiple: true}
-      - name: Our kernel (7.2.0-mdeck), where the image build looks for it
+        with: {pattern: 'alarm-pkg-*', path: out/dl-pkgs, merge-multiple: true}
+      - name: Our kernel (7.2.0-mdeck) and packages, where the image build looks for them
         run: |
-          mkdir -p cache/kernel
+          mkdir -p cache/kernel cache/alarm-pkgs
           tar -xJf out/dl-kernel/kernel.tar.xz -C cache/kernel
+          for t in out/dl-pkgs/alarm-pkg-*.tar; do tar -xf "$t" -C cache/alarm-pkgs; done
       # Release builds carry no SSH key or Wi-Fi profile: adb over USB until the user adds them.
       - run: mkdir -p secrets/nm && touch secrets/authorized_keys
       - run: bash tools/build-rootfs.sh

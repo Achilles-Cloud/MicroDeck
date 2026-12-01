@@ -48,8 +48,10 @@ jobs:
           mkdir -p out/alarm-pkgs
           docker run --rm --platform linux/arm64 -v "$PWD:/src:ro" -v "$PWD/out/alarm-pkgs:/out" \
             "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/microdeck-alarm-snapshot:$SNAPSHOT" bash /src/rootfs/alarm/makepkg.sh ${{ matrix.name }}
+      # Artifact file names may not hold the ":" of an epoch (mesa-1:26.3.1-...), so the packages travel as one tar.
+      - run: tar -C out/alarm-pkgs -cf out/alarm-pkg-${{ matrix.name }}.tar .
       - uses: actions/upload-artifact@v4
         with:
           name: alarm-pkg-${{ matrix.name }}
-          path: out/alarm-pkgs/*.pkg.tar.*
+          path: out/alarm-pkg-${{ matrix.name }}.tar
           compression-level: 0

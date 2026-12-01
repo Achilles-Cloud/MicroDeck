@@ -20,6 +20,7 @@ RUN repo-add -q /microdeck/microdeck.db.tar.gz /microdeck/*.pkg.tar.* \
 FROM scratch
 COPY --from=root /newroot/ /
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+CMD ["/bin/bash"]
 # Updates come as whole images (mdeck-update): pacman on the handheld has no repositories. The install's journal catalog hook needs a
 # /proc, which pacman -r's chroot lacks; the tmpfiles one runs again at every boot.
 RUN sed -i '/^\[microdeck\]/,$d' /etc/pacman.conf && rm -f /etc/pacman.conf.pacnew \
