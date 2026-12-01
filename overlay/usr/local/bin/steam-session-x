@@ -4,6 +4,8 @@
 # The panel is rotated first so the menu is the right way up on the RG28XX.
 /usr/local/bin/mdeck-rotate
 /usr/local/bin/mdeck-preflight
+# The menu can switch to the gamescope session: ending this one lets steam-session.service start it.
+[ "$(/usr/local/bin/steam-session-start --which)" = xorg ] || exit 0
 # Desktop mode: chosen in Steam's power menu (steamos-session-select desktop); the next session start runs the desktop instead of Steam.
 if [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" = desktop ]; then
   echo gaming > "$HOME/.config/mdeck/session"

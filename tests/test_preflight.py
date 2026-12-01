@@ -98,6 +98,17 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("GPU_D3D=1", text)   # off, then on again
         self.assertIn("UI_BLUR=1", text)   # absent counts as off, so one toggle turns it on
 
+    def test_session_and_arm64ec_toggles(self):
+        self.run_preflight(["session", "arm64ec", "steam"])
+        text = self.conf_text()
+        self.assertIn("SESSION=xorg", text)   # absent counts as gamescope, so one toggle picks Xorg
+        self.assertIn("D3D_ARM64EC=1", text)
+        menus = open(self.calls + ".menu").read().splitlines()
+        self.assertEqual(len(menus), 3)
+        self.run_preflight(["session", "steam"], MDECK_PREFLIGHT_FLAG=os.path.join(self.root, "done2"))
+        self.assertIn("SESSION=gamescope", self.conf_text())
+        self.assertNotIn("SESSION=xorg", self.conf_text())
+
     def test_sleep_toggle_calls_the_sleep_tool_and_the_countdown_only_runs_once(self):
         sleep_flag = os.path.join(self.root, "nosleep")
         open(sleep_flag, "w").close()   # sleep is off, so the toggle turns it on

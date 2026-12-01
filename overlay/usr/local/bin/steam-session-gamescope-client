@@ -4,7 +4,7 @@
 unset PAN_I_WANT_A_BROKEN_VULKAN_DRIVER VK_DRIVER_FILES
 export MDECK_GAMESCOPE=1
 /usr/local/bin/mdeck-preflight
-# Desktop mode needs Xorg: ending the session lets steam-session.service restart it, and steam-session-start then picks Xorg.
-[ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" = desktop ] && exit 0
+# The menu can switch to Xorg or desktop mode: ending the session lets steam-session.service start the one now chosen.
+[ "$(/usr/local/bin/steam-session-start --which)" = gamescope ] || exit 0
 systemctl is-active --quiet inputplumber || sudo -n systemctl start inputplumber
 exec /usr/local/bin/run-steam.sh
