@@ -1,0 +1,26 @@
+From: MicroDeck
+Subject: drm/sun4i: de33: enable the plane scalers
+
+ROCKNIX's DE33 planes driver left scaler_mask at 0 ("driver needs improvements"), so every plane
+rejected scaling with -ERANGE and gamescope composited a game smaller than the panel on the GPU
+(20 fps on the Mali-G31). The UI layers already program DE33's per-channel VSU through the VI
+scaler code; this only advertises it for the H616's channels (VI 0-2, UI 6-8).
+
+diff --git a/drivers/gpu/drm/sun4i/sun50i_planes.c b/drivers/gpu/drm/sun4i/sun50i_planes.c
+index a99c011..0628f4e 100644
+--- a/drivers/gpu/drm/sun4i/sun50i_planes.c
++++ b/drivers/gpu/drm/sun4i/sun50i_planes.c
+@@ -171,11 +171,8 @@ static const struct sun50i_planes_quirks sun50i_h616_planes_quirks = {
+ 	},
+ 	.cfg = {
+ 		.de_type	= SUN8I_MIXER_DE33,
+-		/*
+-		 * TODO: All planes support scaling, but driver needs
+-		 * improvements to properly support it.
+-		 */
+-		.scaler_mask    = 0,
++		/* Every channel has a VSU; UI layers use it through the VI scaler code. */
++		.scaler_mask    = BIT(0) | BIT(1) | BIT(2) | BIT(6) | BIT(7) | BIT(8),
+ 		.scanline_yuv	= 4096,
+ 	},
+ };
