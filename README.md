@@ -64,12 +64,16 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - **Sleep** is on: a short press of the power button sleeps (so does closing the lid of an RG35XX SP, RG34XX SP or RG SP), a long press powers off,
   and the next press (or opening the lid) wakes. If a unit does not wake from
   it, hold the power button 10-15 seconds, then turn sleep off with an empty file named `nosleep` on the `MICRODECK` partition (or `mdeck-sleep off`).
+- **gamescope, as on SteamOS.** Steam runs inside Valve's gamescope on the GPU, with patches for this GPU from
+  [DuoDeck](https://github.com/Producdevity/duodeck) by [Producdevity](https://github.com/Producdevity). The previous Xorg session is one
+  switch away in the boot menu (Session), and uses about 60 MB less memory.
 - **Games fill the screen.** A game window that does not match the panel (a Windows game's small windowed mode, an old game with a big window) is
-  scaled to fit by the GPU, with Steam's menu on top. Steam's own UI runs without its blur effects, which a handheld this size cannot draw
+  scaled to fit by the display hardware (by the GPU in the Xorg session), with Steam's menu on top. Steam's own UI runs without its blur effects, which a handheld this size cannot draw
   quickly (`UI_BLUR=1` in `/etc/steam-session.conf` brings them back).
 - **Boot menu:** every boot starts with a short menu on the panel (a 10 second countdown, then Steam starts by itself). Press any button to stay
   in it: Steam or desktop mode, Wi-Fi (scan and join, with an on-screen keyboard: A types, B deletes, Y space, X capitals, L1/R1 symbols,
-  Start done), sleep, GPU Direct3D, USB debugging, SSH, network info, update check, restart and power off, all with the d-pad and A. Until Steam is
+  Start done), gamescope or Xorg, sleep, GPU Direct3D and its ARM64EC build, USB debugging, SSH, network info, update check, restart and power off,
+  all with the d-pad and A. Until Steam is
   installed and while there is no network, the menu stays open on Wi-Fi instead of counting down.
   `PREFLIGHT=0` in `/etc/steam-session.conf` turns it off.
 - **Games:** Direct3D 9, 10 and 11 run on the GPU (a Vulkan driver and DXVK download on the first start), so many titles are playable. Memory is the

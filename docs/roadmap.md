@@ -193,16 +193,15 @@ once Steam and Proton are on the card), the RK3568 SPL and watchdog specifics.
 - [x] Real gamescope on llvmpipe (2026-11-25): runs with `rootfs/src/vk-fake-drm.c` (`NESTED_GAMESCOPE=1`), but ~90 % of a
       core, black panel and Steam SIGBUS inside it. TABLED: the Xorg + `mdeck-focus` path costs ~0 %. Reopen if a GPU Vulkan
       path appears; the open questions are the black screen and the SIGBUS (docs/findings.md). L
-- [x] gamescope on the GPU (2026-12-01, opt-in `SESSION=gamescope`): gamescope 3.17.0 built in CI with DuoDeck's (Producdevity)
-      PanVK patches 0001-0006 and our 0007, the display mixers behind the IOMMU (kernel patch), Big Picture at Xorg's scale.
-      Steam, Geometry Wars and Hotline Miami pass `mdeck-gametest`; the Steam menu over a game gets its own display plane. Not the
-      default: same UI cost as Xorg, about 60 MB more memory, and a game below the panel's size is composited at 20 fps
-      (docs/findings.md).
-- [ ] Display plane scaling on the H700 (DE33): the driver rejects any scaled plane (`-ERANGE`), so gamescope composites a
-      low-resolution game through PanVK (about 20 ms a frame, 20 fps). With the scalers exposed it would be scanned out directly,
-      which would make the gamescope session a win for such games. M-L, kernel
-- [ ] gamescope's composite on PanVK is slow on the Mali-G31 (one 640x480 layer about 20 ms, GPU clock makes no difference to the
-      20 fps); Panfrost GL does the same scaling in `mdeck-scale` at full rate. Profile the compute shader on PanVK. M
+- [x] gamescope on the GPU (2026-12-01, the default session; Xorg in the preflight menu or `SESSION=xorg`): gamescope 3.17.0 built
+      in CI with DuoDeck's (Producdevity) PanVK patches 0001-0006 and our 0007, the display mixers behind the IOMMU and the DE33 plane
+      scalers enabled (kernel patches), Big Picture at Xorg's scale. Steam, Geometry Wars and Hotline Miami pass `mdeck-gametest`; the
+      Steam menu over a game gets its own display plane, and a game below the panel's size is scaled by the display (docs/findings.md).
+- [x] Display plane scaling on the H700 (DE33): `kernel/patches/linux/0002-...` advertises the VSU on every channel; a 320x240
+      window scans out at 60 fps instead of being composited at 20.
+- [ ] gamescope's composite on PanVK is slow on the Mali-G31: one 640x480 layer costs 23 ms of GPU time (fdinfo), so anything
+      composited runs at 20 fps: a rotated panel (RG28XX) all the time, three or more layers, a cursor. The shaders do not spill but
+      run 1-2 threads per core; profile them, or give the simple cases (one layer, rotation) a fragment-shader path. M
 - [x] Gamescope-style scaling without gamescope (v0.9.1): `mdeck-scale` draws the focused game window scaled to the panel on the composite overlay with GLX texture-from-pixmap, Steam's menu and toasts on top, honouring Steam's scaling filter and mode; the screen is never resized. Open: mouse input is not mapped through the scaling; FPS limit (`GAMESCOPE_FPS_LIMIT`) is not implemented.
 - [x] Until real gamescope can run on the GPU keep Xorg + openbox (works, low overhead).
 

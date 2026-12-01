@@ -646,7 +646,7 @@ The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libg
 | `texture` | 862, 872, 863 | 897, 898, 903 (+4 %) |
 | page faults per run | 1.27-1.30 million | 9,800-10,200 |
 
-### gamescope on PanVK (opt-in `SESSION=gamescope`)
+### gamescope on PanVK (the default session; `SESSION=xorg` or the preflight menu for Xorg)
 gamescope 3.17.0, built for trixie in CI (`.github/workflows/gamescope.yml`) with DuoDeck's PanVK patches 0001-0006 by Producdevity and
 our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcommon and pixman it needs. Measured on the RG40XX-H.
 
@@ -660,10 +660,18 @@ our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcomm
   plane (no composition). `mdeck-gametest` passes for both games.
 - **Composition is slow:** a single 640x480 layer takes 20-24 ms from wake-up to commit, so a frame reaches the panel every third
   refresh (20 fps). The same at 648 MHz. DuoDeck measured about 8.5 ms per layer on the Mali-G52. PanVK reports no GPU timestamps,
-  so gamescope's own timing is wall-clock.
-- **A smaller window is always composited:** the H700 display driver rejects every scaled plane (`-ERANGE` from each test commit, seen
-  with `gamescopectl log_liftoff debug`), so a game below 640x480 runs at 20 fps under gamescope, where `mdeck-scale` scales it in GL at
-  full rate under Xorg.
+  so gamescope's own timing is wall-clock; Panfrost's fdinfo (with `profiling` on) shows it is GPU time: the compute engine busy
+  23 ms and about 15 million cycles per frame for one rotated 640x480 layer. The composite shaders are 500-2300 instructions
+  (Bifrost shaderdb: 43-200 cycles per invocation, no spills, but only 1-2 threads per core), and `--disable-color-management` makes
+  no difference.
+- **A smaller window was always composited:** the H700 display driver rejected every scaled plane (`-ERANGE` from each test commit,
+  seen with `gamescopectl log_liftoff debug`): ROCKNIX's DE33 planes driver set `scaler_mask = 0` ("driver needs improvements"),
+  although its UI layers already program each channel's VSU through the VI scaler code. With the scalers advertised
+  (`kernel/patches/linux/0002-...`) a 320x240 window fills the panel from plane 1 (source 320x240, destination 640x480) at 60 fps
+  instead of 20, and a 300x300 one is letterboxed on the plane (480x480+80+0) at 60 fps.
+- **Rotated panels** (the RG28XX's sideways 480x640) run under gamescope, which turns the picture from the connector's panel
+  orientation (`PANEL_ROTATE` maps to `--force-orientation`). The display cannot rotate a plane, so every frame is composited: 20 fps
+  for a fullscreen client on the RG40XX-H with `--force-orientation left`. Choose Xorg in the preflight menu there for full-rate games.
 - **Shader warm-up:** gamescope compiles every composite variant in a background thread. Here one A53 core ran for more than 15 minutes
   (in the Bifrost register allocator) without finishing. Variants are also compiled on first use, so 0007 runs the warm-up at
   `SCHED_IDLE`.
@@ -682,6 +690,9 @@ Fresh boot each, Big Picture's home, same scale, `tools/sessbench.sh` (idle 60 s
 | navigating: Steam's frames | 10.6/s | 10.4/s |
 | navigating: web helper, system | 200 %, 82 % | 198 %, 81 % |
 
-Verdict: equal for Steam's UI, about 60 MB more memory, worse for games below the panel's size. Xorg stays the default; gamescope is
-`SESSION=gamescope` in `/etc/steam-session.conf`. Rotated panels (RG28XX) always use Xorg: gamescope would composite every frame to
-turn them.
+Equal for Steam's UI, about 60 MB more memory; with the plane scalers, games below the panel's size are scanned out as well. gamescope
+is the default (SteamOS's own session, the Steam menu over a game on its own plane); `SESSION=xorg` in `/etc/steam-session.conf`, or
+"Session" in the preflight menu, switches back. Choosing it there ends the running session and systemd starts the other.
+
+The SDIO Wi-Fi chip failed to start at one boot in seven during these tests ("mmc2: Failed to initialize a non-removable card", no
+`wlan0`); unbinding and binding `4021000.mmc` started it. `mdeck-wifi-retry` now does that once per boot when `wlan0` is missing.
