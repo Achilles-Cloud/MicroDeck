@@ -60,6 +60,12 @@ for dir in "$RK/packages/linux/patches/mainline" "$RK/packages/linux/patches/def
 done
 rsync -a "$RK/devices/H700/linux/dts/" "$WORK/linux/arch/arm64/boot/dts/"
 
+step "MicroDeck patches"
+for p in "$ROOT"/kernel/patches/linux/*.patch; do
+  echo "patch $(basename "$p")"
+  patch -d "$WORK/linux" -p1 --no-backup-if-mismatch -s < "$p"
+done
+
 step "built-in initramfs from the shipped kernel"
 python3 "$ROOT/kernel/extract-initramfs.py" "$ROOT/cache/boot/KERNEL" "$WORK/initramfs.cpio.gz"
 

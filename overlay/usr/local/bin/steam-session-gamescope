@@ -1,0 +1,10 @@
+#!/bin/sh
+# Experimental (SESSION=gamescope): gamescope drives the display through PanVK and Steam runs in its Xwayland, as on SteamOS,
+# instead of Xorg with mdeck-focus. gamescope opens the display through the logind session steam-session.service starts.
+# PanVK on the Mali-G31 (Bifrost v7) needs Mesa's PAN_I_WANT_A_BROKEN_VULKAN_DRIVER; the client script drops it for Steam.
+gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
+export PATH=/opt/gamescope/bin:$PATH
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+exec env PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES="$gpu_d3d/icd.json" \
+  gamescope --backend drm --steam --hide-cursor-delay 3000 --fade-out-duration 200 \
+  -- /usr/local/bin/steam-session-gamescope-client
