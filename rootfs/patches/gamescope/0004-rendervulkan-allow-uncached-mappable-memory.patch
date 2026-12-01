@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/gamescope/0004-rendervulkan-allow-uncached-mappable-memory.patch
 Subject: [PATCH] rendervulkan: allow uncached mappable memory
 
 Mappable textures require memory that is both coherent and cached. PanVK on Mali-G52

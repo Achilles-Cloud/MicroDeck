@@ -34,6 +34,14 @@ jobs:
             libdrm-dev libgbm-dev libegl-dev libgles-dev libvulkan-dev libwayland-dev wayland-protocols \
             libinput-dev libseat-dev libudev-dev libpixman-1-dev liblcms2-dev libavif-dev libdecor-0-dev libei-dev \
             libpipewire-0.3-dev libluajit-5.1-dev libsdl2-dev libcap-dev
+      # gamescope's WSI layer needs Vulkan-Headers 1.4.335 or newer; trixie has 1.4.309. Header-only, installed to /usr/local.
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Vulkan-Headers 1.4.335
+        run: |
+          git clone -q --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers vh
+          cmake -S vh -B vh/build -DCMAKE_INSTALL_PREFIX=/usr/local >/dev/null
+          cmake --install vh/build >/dev/null
+          grep -m1 'define VK_HEADER_VERSION ' /usr/local/include/vulkan/vulkan_core.h
       - if: steps.out.outputs.cache-hit != 'true'
         name: Source and patches
         run: |

@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/gamescope/0003-rendervulkan-bound-uniform-buffer-range.patch
 Subject: [PATCH] rendervulkan: bind a bounded uniform buffer range
 
 The constants are bound with VK_WHOLE_SIZE on an 8 MiB upload ring, which exceeds

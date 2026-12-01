@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/gamescope/0005-drm-lock-wlserver-while-closing-kms-device.patch
 Subject: [PATCH] drm: hold the wlserver lock while closing the KMS device
 
 finish_drm() runs on the steamcompmgr thread while the wlserver thread is still

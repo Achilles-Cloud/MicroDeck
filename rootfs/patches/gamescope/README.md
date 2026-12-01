@@ -1,8 +1,8 @@
 # gamescope patches
 
-Applied to gamescope 3.17.0 by `.github/workflows/gamescope.yml`. Taken unchanged from
-[DuoDeck](https://github.com/Producdevity/duodeck) (`packages/gamescope`, GPL-3.0; gamescope itself is BSD-2-Clause), which runs
-gamescope on PanVK on a Mali-G52 (Bifrost v7, like our Mali-G31) with Mesa 26.3.1. Only their GPU patches; their 0007-0014 are for
+Applied to gamescope 3.17.0 by `.github/workflows/gamescope.yml`. Written by [Producdevity](https://github.com/Producdevity) for
+[DuoDeck](https://github.com/Producdevity/duodeck) (`packages/gamescope`, GPL-3.0; gamescope itself is BSD-2-Clause) and taken unchanged
+apart from an `Author`/`Origin` header. DuoDeck runs gamescope on PanVK on a Mali-G52 (Bifrost v7, like our Mali-G31) with Mesa 26.3.1. Only their GPU patches; their 0007-0014 are for
 the RG DS's second screen, touch and its display hardware.
 
 | Patch | Why |

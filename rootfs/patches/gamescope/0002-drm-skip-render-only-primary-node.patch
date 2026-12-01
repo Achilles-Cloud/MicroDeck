@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/gamescope/0002-drm-skip-render-only-primary-node.patch
 Subject: [PATCH] drm: handle a render-only Vulkan primary node
 
 VK_EXT_physical_device_drm on Panfrost reports Panfrost's own card node, which has

@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/gamescope/0001-rendervulkan-make-nullDescriptor-optional.patch
 Subject: [PATCH] rendervulkan: make nullDescriptor optional
 
 PanVK only has VK_EXT_robustness2 on Mali arch 10 and newer. Request it only when
