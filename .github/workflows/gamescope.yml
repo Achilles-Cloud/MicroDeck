@@ -34,12 +34,22 @@ jobs:
             libdrm-dev libgbm-dev libegl-dev libgles-dev libvulkan-dev libwayland-dev wayland-protocols \
             libinput-dev libseat-dev libudev-dev libpixman-1-dev liblcms2-dev libavif-dev libdecor-0-dev libei-dev \
             libpipewire-0.3-dev libluajit-5.1-dev libsdl2-dev libcap-dev
-          # gamescope's wlroots needs wayland-server 1.24 (trixie has 1.23.1): from trixie-backports, which the device then needs too.
+          # gamescope's wlroots needs wayland-server 1.24 and xkbcommon 1.8 (trixie has 1.23.1 and 1.7.0): from trixie-backports, and
+          # the libraries ship with gamescope.
           printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
             > /etc/apt/sources.list.d/backports.sources
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends -t trixie-backports libwayland-dev libwayland-bin wayland-protocols
-          dpkg-query -W libwayland-dev wayland-protocols
+          apt-get install -y -qq --no-install-recommends -t trixie-backports libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
+          dpkg-query -W libwayland-dev wayland-protocols libxkbcommon-dev
+      # wlroots' pixman renderer needs pixman 0.46; trixie has 0.44.
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: pixman 0.46.4
+        run: |
+          git clone -q --depth 1 --branch pixman-0.46.4 https://gitlab.freedesktop.org/pixman/pixman.git pixman
+          meson setup pixman/build pixman --prefix=/usr --libdir=lib/$(gcc -dumpmachine) --buildtype=release -Dtests=disabled \
+            -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled >/dev/null
+          meson install -C pixman/build >/dev/null
+          pkg-config --modversion pixman-1
       # gamescope needs Vulkan-Headers 1.4.335 or newer (VK_EXT_present_timing revision 3); trixie has 1.4.309. Header-only. Installed over
       # the distribution's copy in /usr: the loader's pkg-config passes -I/usr/include, which would shadow /usr/local.
       - if: steps.out.outputs.cache-hit != 'true'
@@ -76,12 +86,12 @@ jobs:
           dest=$GITHUB_WORKSPACE/out/gamescope
           DESTDIR="$dest" meson install -C build --skip-subprojects
           mkdir -p "$dest/opt/gamescope/lib"
-          for l in libdrm.so.2 libwayland-server.so.0 libwayland-client.so.0; do
+          for l in libdrm.so.2 libwayland-server.so.0 libwayland-client.so.0 libxkbcommon.so.0 libpixman-1.so.0; do
             cp -L "/usr/lib/$(gcc -dumpmachine)/$l" "$dest/opt/gamescope/lib/"
           done
           install -Dm644 LICENSE "$dest/opt/gamescope/share/licenses/gamescope/LICENSE"
           find "$dest" -type f | sed "s|^$dest||"
-          readelf -d "$dest/opt/gamescope/bin/gamescope" | grep -E "RUNPATH|RPATH|NEEDED.*(drm|wayland)"
+          readelf -d "$dest/opt/gamescope/bin/gamescope" | grep -E "RUNPATH|RPATH|NEEDED.*(drm|wayland|xkb|pixman)"
       - run: tar -C out/gamescope -cf - . | xz -T0 -6 > out/gamescope.tar.xz && ls -la out/gamescope.tar.xz
       - uses: actions/upload-artifact@v4
         with:
