@@ -80,7 +80,7 @@ jobs:
           cd gs
           meson setup build --prefix=/opt/gamescope --buildtype=release -Db_ndebug=true \
             -Dc_link_args=-Wl,-rpath,/opt/gamescope/lib -Dcpp_link_args=-Wl,-rpath,/opt/gamescope/lib \
-            -Dforce_fallback_for=glm,stb,libdisplay-info,libliftoff,vkroots,wlroots \
+            -Dforce_fallback_for=glm,stb,libdisplay-info,libliftoff,vkroots,wlroots -Dlibliftoff:werror=false \
             -Denable_openvr_support=false -Denable_tests=false -Dbenchmark=disabled -Dpipewire=enabled
           meson compile -C build
           dest=$GITHUB_WORKSPACE/out/gamescope
