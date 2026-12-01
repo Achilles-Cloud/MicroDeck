@@ -752,3 +752,13 @@ the register changed, the picture did not.
 
     adb shell 'cc -O2 -o /tmp/drmgrab drmgrab.c $(pkg-config --cflags --libs libdrm libpng) && /tmp/drmgrab /tmp/grab'
     adb pull /tmp/grab/composite.png
+
+### Steam's performance overlay (mangoapp)
+Steam draws its performance overlay levels through mangoapp, which gamescope-session-plus starts beside Steam with
+`MANGOHUD_CONFIGFILE` pointing at a file Steam rewrites (`preset=N`). MangoHud v0.8.4's mangoapp is built in CI
+(`.github/workflows/mangohud.yml`) and kept running by `steam-session-gamescope-client`. MangoHud's own level 2 bar (horizontal,
+20 table columns) ran past 640 px; `MANGOHUD_PRESETSFILE` (`/usr/local/share/mdeck/mangohud-presets.conf`) inherits each level and
+sets a 12 px font and drops VRAM and CPU/GPU power, which the H700 cannot measure (no powercap, shared memory). Level 2 then fits:
+FPS, frame time, CPU, GPU, RAM. GPU load read 0% until panfrost's `profiling` switch was on: only then does fdinfo carry the
+`drm-engine-*` busy times MangoHud reads (`60-panfrost-profiling.rules`). Geometry Wars' attract mode, alternating the switch
+three times for 8 s each from mangoapp's own log: 48.0/31.3/28.1 fps off, 31.8/36.9/42.4 on, no cost above the scene's variance.

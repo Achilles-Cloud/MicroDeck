@@ -1,0 +1,3 @@
+# Panfrost reports per-client GPU busy time in fdinfo only with profiling on; Steam's performance overlay (mangoapp) reads its
+# GPU load from there and shows 0% without it.
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="panfrost", ATTR{profiling}="1"
