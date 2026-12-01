@@ -645,3 +645,43 @@ The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libg
 | `buffer:update-method=map` | 70, 71, 71 | 75, 77, 76 (+7 %) |
 | `texture` | 862, 872, 863 | 897, 898, 903 (+4 %) |
 | page faults per run | 1.27-1.30 million | 9,800-10,200 |
+
+### gamescope on PanVK (opt-in `SESSION=gamescope`)
+gamescope 3.17.0, built for trixie in CI (`.github/workflows/gamescope.yml`) with DuoDeck's PanVK patches 0001-0006 by Producdevity and
+our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcommon and pixman it needs. Measured on the RG40XX-H.
+
+- **The display could not show GPU buffers.** Every import failed with `drmPrimeFDToHandle: Invalid argument`: the DE33 mixers were
+  not behind the IOMMU, so the display took only physically contiguous (CMA) buffers, and Panfrost's are not. With
+  `iommus = <&iommu 0>` on both mixers (as on the H6; `kernel/patches/linux/0001-...`) imports work and the Xorg session is
+  unaffected, with no IOMMU faults. On `display-engine` alone the mixers' own buffers kept physical addresses and faulted 60 times a
+  second.
+- **Direct scanout is free:** fullscreen `glxgears` at 640x480 ran at 60 fps with the GPU at its lowest clock, the client's buffer on
+  plane 1. Steam's UI, Geometry Wars and Hotline Miami are all scanned out like this, and the Steam menu over a game gets a second
+  plane (no composition). `mdeck-gametest` passes for both games.
+- **Composition is slow:** a single 640x480 layer takes 20-24 ms from wake-up to commit, so a frame reaches the panel every third
+  refresh (20 fps). The same at 648 MHz. DuoDeck measured about 8.5 ms per layer on the Mali-G52. PanVK reports no GPU timestamps,
+  so gamescope's own timing is wall-clock.
+- **A smaller window is always composited:** the H700 display driver rejects every scaled plane (`-ERANGE` from each test commit, seen
+  with `gamescopectl log_liftoff debug`), so a game below 640x480 runs at 20 fps under gamescope, where `mdeck-scale` scales it in GL at
+  full rate under Xorg.
+- **Shader warm-up:** gamescope compiles every composite variant in a background thread. Here one A53 core ran for more than 15 minutes
+  (in the Bifrost register allocator) without finishing. Variants are also compiled on first use, so 0007 runs the warm-up at
+  `SCHED_IDLE`.
+- **Steam's scale:** under gamescope Big Picture scales itself by the panel's physical DPI (81x61 mm, `--force-device-scale-factor=1.48`),
+  which left room for little more than the hero banner. `mdeck-steam-defaults` sets 0.68, what Steam picks under Xorg (96 dpi); Steam
+  ignores the call before the library shows.
+
+Fresh boot each, Big Picture's home, same scale, `tools/sessbench.sh` (idle 60 s after 2 min, then 30 s of D-pad presses):
+
+| | Xorg | gamescope |
+|---|---|---|
+| boot to home | 85 s | 82 s (164 s on the first start, shader cache empty) |
+| idle CPU, all cores | 4.0 % | 3.0 % |
+| MemAvailable | 472 MB | 410 MB |
+| swap (zram) used | 584 MB | 653 MB |
+| navigating: Steam's frames | 10.6/s | 10.4/s |
+| navigating: web helper, system | 200 %, 82 % | 198 %, 81 % |
+
+Verdict: equal for Steam's UI, about 60 MB more memory, worse for games below the panel's size. Xorg stays the default; gamescope is
+`SESSION=gamescope` in `/etc/steam-session.conf`. Rotated panels (RG28XX) always use Xorg: gamescope would composite every frame to
+turn them.
