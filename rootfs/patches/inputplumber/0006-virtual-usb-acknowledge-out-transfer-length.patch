@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/inputplumber/0006-virtual-usb-acknowledge-out-transfer-length.patch
 Subject: [PATCH] Acknowledge OUT transfers with the length the device took
 
 An OUT transfer was answered with actual_length 0, so a HID SetReport on the

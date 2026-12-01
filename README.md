@@ -85,6 +85,10 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - Kernel, DTBs, modules and firmware: [ROCKNIX](https://github.com/ROCKNIX/distribution) H700 builds (GPL-2.0).
 - U-Boot defconfigs and DRAM patch derived from ROCKNIX's H700 U-Boot package; U-Boot and TF-A upstream.
 - `rootfs/src/lse_emu.c`: [SildurFX/LSE-Emu](https://github.com/SildurFX/LSE-Emu) (GPL-3.0).
+- [DuoDeck](https://github.com/Producdevity/duodeck) by [Producdevity](https://github.com/Producdevity) (GPL-3.0), whose research on the
+  same Mali GPU family made these possible: the InputPlumber patches (`rootfs/patches/inputplumber`), Panfrost keeping cached buffers
+  mapped (`tools/mesa/patches`), DXVK-Sarek's geometry-shader fallback (`tools/dxvk/sarek-patches`), and stopping Steam's long UI
+  animations (`mdeck ui-fixes`, after DuoDeck's `steam-effects`). Each patch names its origin in its header.
 - Steam is Valve's; this project downloads the client from Valve's CDN and ships none of it.
 
 Everything else is GPL-3.0-or-later (see `LICENSE`).

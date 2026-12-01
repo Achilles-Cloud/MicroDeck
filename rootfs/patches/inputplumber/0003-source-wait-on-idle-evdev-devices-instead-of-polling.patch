@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/inputplumber/0003-source-wait-on-idle-evdev-devices-instead-of-polling.patch
 Subject: [PATCH] source: wait on idle evdev devices instead of polling
 
 Each source device's loop wakes up every 2.5 ms to read its evdev device,

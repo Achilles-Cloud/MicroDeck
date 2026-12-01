@@ -1,6 +1,7 @@
 name: mesa
 # Debian's trixie-backports Mesa (the system GL and Vulkan driver), rebuilt unchanged except for tools/mesa/patches/bo-cache-26.1:
-# Panfrost keeps the CPU mapping of cached buffers (from DuoDeck), which glmark2 measured at up to +69 % on the Mali-G31 (docs/findings.md).
+# Panfrost keeps the CPU mapping of cached buffers (by Producdevity for DuoDeck, github.com/Producdevity/duodeck), which glmark2 measured
+# at up to +66 % on the Mali-G31 (docs/findings.md).
 on:
   workflow_dispatch:
   workflow_call:

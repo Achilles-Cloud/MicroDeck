@@ -1,8 +1,9 @@
 # InputPlumber patches
 
-Applied to InputPlumber v0.85.0 by `.github/workflows/inputplumber.yml`. Taken unchanged from
-[DuoDeck](https://github.com/Producdevity/duodeck) (`packages/inputplumber`, GPL-3.0), which measured them on the RG DS
-(RK3568). DuoDeck's 0001/0002 (touchscreen as trackpads) are not needed on handhelds without a touchscreen.
+Applied to InputPlumber v0.85.0 by `.github/workflows/inputplumber.yml`. Written by [Producdevity](https://github.com/Producdevity) for
+[DuoDeck](https://github.com/Producdevity/duodeck) (`packages/inputplumber`, GPL-3.0), which measured them on the RG DS (RK3568), and taken
+unchanged apart from an `Author`/`Origin` header. DuoDeck's 0001/0002 (touchscreen as trackpads) are not needed on handhelds without a
+touchscreen.
 
 | Patch | Applies to | What |
 | --- | --- | --- |
@@ -15,4 +16,5 @@ Applied to InputPlumber v0.85.0 by `.github/workflows/inputplumber.yml`. Taken u
 `[patch]` section to `Cargo.toml` so Cargo builds the patched copy.
 
 DuoDeck's numbers (idle, Steam at home): context switches 2753/s -> 865/s, InputPlumber CPU 5.9% -> 3.1% of a core,
-button-to-Deck-report median 3.8 ms -> 0.7 ms. See `docs/findings.md` for the measurements on our hardware.
+button-to-Deck-report median 3.8 ms -> 0.7 ms. On the RG40XX-H: context switches 1533/s -> 614/s, CPU 1.9 % -> 1.2 % of a core, and
+feature reports return 65 bytes instead of 0 (`docs/findings.md`, 2026-12-01).

@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/inputplumber/0005-virtual-usb-report-unlinked-transfers.patch
 Subject: [PATCH] Report unlinked transfers to the caller
 
 read() answers an unlink by itself, but a caller that holds an IN

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes the 26.1 variant of DuoDeck's "keep the CPU mapping of cached BOs" patch from the 26.3 one: hunk 1 applies as is, hunk 2's
+# Makes the 26.1 variant of Producdevity's (DuoDeck) "keep the CPU mapping of cached BOs" patch from the 26.3 one: hunk 1 applies as is, hunk 2's
 # context differs (26.1 has no bo->dev check). Runs in Docker; writes tools/mesa/patches/bo-cache-26.1/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -42,5 +42,5 @@ s = s.replace(old, new)
 open(p, "w").write(s)
 EOF
 cp $f b/src/gallium/drivers/panfrost/pan_bo.c
-{ sed -n "1,/^---$/p" /p/bo-cache/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch | sed "s/^Subject: \[PATCH\]/Subject: [PATCH] (26.1 port)/"; diff -u a/src/gallium/drivers/panfrost/pan_bo.c b/src/gallium/drivers/panfrost/pan_bo.c || true; } > /p/bo-cache-26.1/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch
+{ sed -n "1,/^---$/p" /p/bo-cache/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch | sed -e "s/^Subject: \[PATCH\]/Subject: [PATCH] (26.1 port)/" -e "/^Origin: /a Comment: ported to Mesa 26.1 (only the context of the second hunk differs) by tools/mesa/port-bo-cache-26.1.sh"; diff -u a/src/gallium/drivers/panfrost/pan_bo.c b/src/gallium/drivers/panfrost/pan_bo.c || true; } > /p/bo-cache-26.1/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch
 cd /tmp && rm -rf chk && mkdir chk && curl -fsSL https://archive.mesa3d.org/mesa-26.1.6.tar.xz | tar xJ -C chk && patch -d chk/mesa-26.1.6 -Np1 --dry-run -i /p/bo-cache-26.1/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch'

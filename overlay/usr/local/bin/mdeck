@@ -166,8 +166,8 @@ UI_FIXES_JS = """(function(){
 # it idles near 10 % and renders 56 (measured on the RG40XX-H). UI_BLUR=1 in /etc/steam-session.conf keeps Valve's look.
 UI_PERF_CSS = "*,*::before,*::after{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important}"
 # Decorative animations that run 10 s or longer in total stop (the home screen's hero art zooms for 25 s, forth and back, and the focus outline pulses
-# 20 times): each D-pad move restarts them and Steam keeps drawing for about 50 s after it. DuoDeck measured 61 % CPU of four cores for that time,
-# 9 % with them stopped (docs/findings.md has ours). Endless ones (spinners) and short ones keep running. The rules are built from the page's own
+# 20 times): each D-pad move restarts them and Steam keeps drawing for about 50 s after it. Found, measured (61 % CPU of four cores for that time,
+# 9 % with them stopped) and first done by Producdevity in DuoDeck's steam-effects (github.com/Producdevity/duodeck); docs/findings.md has ours. Endless ones (spinners) and short ones keep running. The rules are built from the page's own
 # stylesheets, so they follow Steam's renamed classes, and rebuilt when Steam adds a stylesheet.
 UI_PERF_JS = """;(function(){
   if (window.__mdeckUiPerf) return;

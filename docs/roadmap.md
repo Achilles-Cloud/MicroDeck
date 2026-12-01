@@ -195,7 +195,7 @@ once Steam and Proton are on the card), the RK3568 SPL and watchdog specifics.
       path appears; the open questions are the black screen and the SIGBUS (docs/findings.md). L
 - [ ] gamescope on the GPU: make `VK_EXT_robustness2` nullDescriptor optional, handle the split display/GPU devices
       (gamescope #2070), synthesize an EDID for the DSI panel (Armada patches 0002/0003). L, high risk
-      DuoDeck (2026-12-01 review) runs gamescope 3.17.0 on PanVK on a Mali-G52 (Bifrost v7, Mesa 26.3.1) with six GPU patches
+      DuoDeck (Producdevity, 2026-12-01 review) runs gamescope 3.17.0 on PanVK on a Mali-G52 (Bifrost v7, Mesa 26.3.1) with six GPU patches
       (`packages/gamescope/0001-0006`): dummy images instead of nullDescriptor, a render-only primary node falls back to the display
       card, the uniform buffer range bound to `maxUniformBufferRange` (without it: 58 fps presented, black panel), uncached mappable
       memory, a lock around closing the KMS device, the blank overlay layer off. Start from those; open for us: Debian has no gamescope
