@@ -713,3 +713,16 @@ is the default (SteamOS's own session, the Steam menu over a game on its own pla
 
 The SDIO Wi-Fi chip failed to start at one boot in seven during these tests ("mmc2: Failed to initialize a non-removable card", no
 `wlan0`); unbinding and binding `4021000.mmc` started it. `mdeck-wifi-retry` now does that once per boot when `wlan0` is missing.
+
+### Quick Access from the menu button (InputPlumber 0007)
+The H700 pads have one menu button, `BTN_MODE`, which InputPlumber sends as the Deck's Steam button; the Deck's own Quick Access
+button has no counterpart, and the Steam + A chord did not open it. With `INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS=250`, checked by writing key
+events into the pad's evdev node and reading the Deck controller's input reports (`hidraw`, button bytes 8-15):
+
+| on the pad | in the Deck reports |
+|---|---|
+| one tap | Steam, 51 ms, once the 250 ms window has passed: the main menu opens |
+| two taps | Quick Access (byte 14, 0x04) while the second tap is held: Quick Settings opens, no main menu first |
+| held 1.5 s | Steam down 250 ms after the press, up on release |
+| held, A after 100 ms | Steam and A in the same report, so the chord reaches Steam |
+| tap, A 100 ms later | Steam tap first, A after its release (no accidental chord) |

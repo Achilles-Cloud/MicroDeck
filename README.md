@@ -64,6 +64,7 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - **Sleep** is on: a short press of the power button sleeps (so does closing the lid of an RG35XX SP, RG34XX SP or RG SP), a long press powers off,
   and the next press (or opening the lid) wakes. If a unit does not wake from
   it, hold the power button 10-15 seconds, then turn sleep off with an empty file named `nosleep` on the `MICRODECK` partition (or `mdeck-sleep off`).
+- **Quick Access:** tap the menu button twice. One tap opens Steam's menu, and holding it works as the Steam button for chords.
 - **gamescope, as on SteamOS.** Steam runs inside Valve's gamescope on the GPU, with patches for this GPU from
   [DuoDeck](https://github.com/Producdevity/duodeck) by [Producdevity](https://github.com/Producdevity). The previous Xorg session is one
   switch away in the boot menu (Session), and uses about 60 MB less memory.
