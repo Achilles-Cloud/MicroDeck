@@ -49,6 +49,16 @@ jobs:
           cmake -S vh -B vh/build -DCMAKE_INSTALL_PREFIX=/usr >/dev/null
           cmake --install vh/build >/dev/null
           grep -m1 'define VK_HEADER_VERSION ' /usr/include/vulkan/vulkan_core.h
+      # wlroots needs libdrm 2.4.129 or newer; trixie and its backports have 2.4.124. Built here and shipped with gamescope in
+      # /opt/gamescope/lib (with backports' libwayland 1.24), so the device's own libraries stay as they are.
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: libdrm 2.4.134
+        run: |
+          git clone -q --depth 1 --branch libdrm-2.4.134 https://gitlab.freedesktop.org/mesa/drm.git drm
+          meson setup drm/build drm --prefix=/usr --buildtype=release -Dtests=false -Dman-pages=disabled -Dvalgrind=disabled \
+            -Dcairo-tests=disabled >/dev/null
+          meson install -C drm/build >/dev/null
+          pkg-config --modversion libdrm
       - if: steps.out.outputs.cache-hit != 'true'
         name: Source and patches
         run: |
@@ -58,13 +68,20 @@ jobs:
         name: Build
         run: |
           cd gs
-          meson setup build --prefix=/usr --buildtype=release -Db_ndebug=true \
+          meson setup build --prefix=/opt/gamescope --buildtype=release -Db_ndebug=true \
+            -Dc_link_args=-Wl,-rpath,/opt/gamescope/lib -Dcpp_link_args=-Wl,-rpath,/opt/gamescope/lib \
             -Dforce_fallback_for=glm,stb,libdisplay-info,libliftoff,vkroots,wlroots \
             -Denable_openvr_support=false -Denable_tests=false -Dbenchmark=disabled -Dpipewire=enabled
           meson compile -C build
-          DESTDIR="$GITHUB_WORKSPACE/out/gamescope" meson install -C build --skip-subprojects
-          install -Dm644 LICENSE "$GITHUB_WORKSPACE/out/gamescope/usr/share/licenses/gamescope/LICENSE"
-          ls -la "$GITHUB_WORKSPACE/out/gamescope/usr/bin"
+          dest=$GITHUB_WORKSPACE/out/gamescope
+          DESTDIR="$dest" meson install -C build --skip-subprojects
+          mkdir -p "$dest/opt/gamescope/lib"
+          for l in libdrm.so.2 libwayland-server.so.0 libwayland-client.so.0; do
+            cp -L "/usr/lib/$(gcc -dumpmachine)/$l" "$dest/opt/gamescope/lib/"
+          done
+          install -Dm644 LICENSE "$dest/opt/gamescope/share/licenses/gamescope/LICENSE"
+          find "$dest" -type f | sed "s|^$dest||"
+          readelf -d "$dest/opt/gamescope/bin/gamescope" | grep -E "RUNPATH|RPATH|NEEDED.*(drm|wayland)"
       - run: tar -C out/gamescope -cf - . | xz -T0 -6 > out/gamescope.tar.xz && ls -la out/gamescope.tar.xz
       - uses: actions/upload-artifact@v4
         with:
