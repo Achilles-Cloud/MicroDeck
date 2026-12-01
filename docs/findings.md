@@ -613,3 +613,17 @@ screen (`tools/navbench.sh`), six alternating rounds each: 11.1 frames/s mean wi
 about 188 % against 204 % of a core. The ranges overlap and the class names break with the next client that renames them, so it is not
 shipped. Navigating the home screen keeps the web helper at about two cores with or without it: the cost is Steam re-rendering its UI
 on each move (DuoDeck's `focusfirst`/`focusecho` scheduling changes aim there), not these effects.
+
+### Steam UI on the GPU again, with DuoDeck's settings (not switched)
+`CEF_GPU=1` with `WEBHELPER_EXTRA_ARGS=--use-angle=gles` (the UI reports `ANGLE (Mesa, Mali-G31 MC1 (Panfrost), OpenGL ES 3.1)`), with the
+blur removed and the long animations stopped, against software rendering in the same state:
+
+| | software (`CEF_GPU=0`) | GPU, ANGLE on GLES |
+|---|---|---|
+| 30 s after a press: frames/s, web helper, system | 1.5-1.6, 6-36 %, 9-18 % | 1.4-1.5, 8-13 %, 10 % |
+| 10 s of D-pad presses: frames/s | 9.2-11.3 (mean 10.1) | 10.3-12.4 (mean 11.4) |
+| same: web helper, % of one core | about 204 | 191-207 |
+
+Moving through the home screen costs about two cores either way: the work is Steam's UI code, not drawing, so the GPU does not help.
+With no clear gain and the earlier GPU-process crashes under memory pressure, the UI stays in software. Steam's own UI speed is now
+bounded by its React re-rendering on each move.
