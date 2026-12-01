@@ -535,7 +535,7 @@ only complaint is "no valid GPUs", as expected without a Mali. The test on the M
 
 ## 2026-12-01: ideas from DuoDeck, measured on the RG40XX-H
 
-[DuoDeck](https://github.com/Producdevity/duodeck) (Arch Linux ARM on the Anbernic RG DS: RK3568, Mali-G52, which is Bifrost v7 like our
+[DuoDeck](https://github.com/Producdevity/duodeck) by [Producdevity](https://github.com/Producdevity) (Arch Linux ARM on the Anbernic RG DS: RK3568, Mali-G52, which is Bifrost v7 like our
 G31) carries patches for InputPlumber, Mesa, DXVK-Sarek and gamescope, and Steam UI tweaks. The ones below were taken over and measured
 here (branch `duodeck-adoptions`). Tools: `tools/ipbench.sh`, `tools/deck-feature-report.py`, `tools/fpscount.c` (frames a window shows,
 from X Damage), `tools/proccpu.sh`, `tools/procmem.sh`, `tools/cpuwin.sh`, `tools/uiafterpress.sh`, `tools/mesa/glbench-ab.py`.

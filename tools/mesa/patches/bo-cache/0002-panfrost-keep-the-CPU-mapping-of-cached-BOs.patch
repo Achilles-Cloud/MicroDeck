@@ -1,3 +1,5 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/mesa/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch
 Subject: [PATCH] panfrost: keep the CPU mapping of cached BOs
 
 When the last reference to a BO goes away, panfrost_bo_unreference()

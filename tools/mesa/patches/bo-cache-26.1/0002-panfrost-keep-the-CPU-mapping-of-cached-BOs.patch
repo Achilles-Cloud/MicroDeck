@@ -1,3 +1,6 @@
+Author: Producdevity <https://github.com/Producdevity>
+Origin: DuoDeck, https://github.com/Producdevity/duodeck/blob/e472b53/packages/mesa/0002-panfrost-keep-the-CPU-mapping-of-cached-BOs.patch
+Comment: ported to Mesa 26.1 (only the context of the second hunk differs) by tools/mesa/port-bo-cache-26.1.sh
 Subject: [PATCH] (26.1 port) panfrost: keep the CPU mapping of cached BOs
 
 When the last reference to a BO goes away, panfrost_bo_unreference()
@@ -14,8 +17,8 @@ panfrost_bo_cache_fetch() frees such a BO before it is used.
 Titan Souls (Proton, Mali-G52, title screen): 45.2-45.9 fps before,
 56.1-58.6 fps after, three runs each.
 ---
---- a/src/gallium/drivers/panfrost/pan_bo.c	2026-12-01 13:21:48.017018672 +0000
-+++ b/src/gallium/drivers/panfrost/pan_bo.c	2026-12-01 13:21:48.025018917 +0000
+--- a/src/gallium/drivers/panfrost/pan_bo.c	2026-12-01 14:57:57.865272772 +0000
++++ b/src/gallium/drivers/panfrost/pan_bo.c	2026-12-01 14:57:57.877273237 +0000
 @@ -102,11 +102,15 @@
     return NULL;
  }

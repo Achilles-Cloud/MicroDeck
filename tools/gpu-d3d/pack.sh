@@ -31,7 +31,7 @@ cat >"$work/README.txt" <<EOF
 MicroDeck GPU Direct3D pack $version
  panvk/libvulkan_panfrost.so  Mesa $mesa (MIT), PanVK for the Mali-G31, cross-built by tools/mesa/build.sh
  sarek/{x32,x64,arm64ec}      DXVK-Sarek v1.14.1 (zlib licence), github.com/pythonlover02/DXVK-Sarek commit 0c0e8f6f, built by tools/dxvk
-                              with tools/dxvk/sarek-patches (no geometry shader in meta passes, from DuoDeck); arm64ec with llvm-mingw 20261117
+                              with tools/dxvk/sarek-patches (no geometry shader in meta passes, from Producdevity's DuoDeck, github.com/Producdevity/duodeck); arm64ec with llvm-mingw 20261117
 EOF
 tar -C out/gpu-d3d -cJf "out/gpu-d3d/mdeck-gpu-d3d-$version.tar.xz" gpu-d3d
 ls -l "out/gpu-d3d/mdeck-gpu-d3d-$version.tar.xz"
