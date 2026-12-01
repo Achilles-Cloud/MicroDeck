@@ -1,5 +1,5 @@
 [Unit]
-Description=Steam Big Picture session (steam user, Xorg on tty7)
+Description=Steam Big Picture session (steam user, Xorg or gamescope on tty7)
 After=systemd-user-sessions.service network.target firstboot.service inputplumber.service
 Wants=inputplumber.service
 Conflicts=getty@tty7.service
@@ -22,7 +22,7 @@ ExecStartPre=+/usr/bin/chvt 7
 ExecStartPre=+/usr/local/bin/steam-session-prep
 # pam_systemd (systemd 257) gives user sessions an ambient CAP_WAKE_ALARM; any ambient capability makes
 # pressure-vessel's bwrap refuse to run ("Unexpected capabilities but not setuid"), so games never start.
-ExecStart=/usr/bin/setpriv --ambient-caps -all --inh-caps -all -- /usr/bin/startx /usr/local/bin/steam-session-x -- :0 vt7 -keeptty -nolisten tcp -s 0 -dpms
+ExecStart=/usr/bin/setpriv --ambient-caps -all --inh-caps -all -- /usr/local/bin/steam-session-start
 Restart=always
 RestartSec=5
 KillMode=control-group
