@@ -1,0 +1,17 @@
+# gamescope patches
+
+Applied to gamescope 3.17.0 by `.github/workflows/gamescope.yml`. Taken unchanged from
+[DuoDeck](https://github.com/Producdevity/duodeck) (`packages/gamescope`, GPL-3.0; gamescope itself is BSD-2-Clause), which runs
+gamescope on PanVK on a Mali-G52 (Bifrost v7, like our Mali-G31) with Mesa 26.3.1. Only their GPU patches; their 0007-0014 are for
+the RG DS's second screen, touch and its display hardware.
+
+| Patch | Why |
+| --- | --- |
+| `0001` | PanVK has `VK_EXT_robustness2` only on arch 10+, so stock gamescope cannot create a device; unbound slots get small dummy images. |
+| `0002` | PanVK reports Panfrost's render-only node; the DRM backend falls back to the display device. |
+| `0003` | The 8 MiB upload buffer was bound with `VK_WHOLE_SIZE`, above `maxUniformBufferRange`; on arch 7 the excess spills into the address and the panel stays black. |
+| `0004` | PanVK has no memory type that is both coherent and cached here; screenshots crashed gamescope. |
+| `0005` | A race closing the KMS device through libseat at exit could abort or hang. |
+| `0006` | The always-on transparent overlay layer forces composition of every frame on display hardware that cannot scan out that pair. |
+
+PanVK on arch 7 needs `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` (Mesa's own switch), for gamescope only.

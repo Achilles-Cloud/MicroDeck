@@ -1,0 +1,59 @@
+name: gamescope
+# Valve's gamescope 3.17.0 for Debian trixie arm64, with DuoDeck's GPU patches (rootfs/patches/gamescope/README.md) so it runs on PanVK on
+# Bifrost v7 (the Mali-G31). Experimental: the image does not use it yet.
+on:
+  push:
+    branches: [gamescope-panvk]
+    paths: ['.github/workflows/gamescope.yml', 'rootfs/patches/gamescope/**']
+  workflow_dispatch:
+  workflow_call:
+env:
+  GAMESCOPE_TAG: '3.17.0'
+
+jobs:
+  gamescope:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: out
+        with:
+          path: out/gamescope
+          key: gamescope-${{ env.GAMESCOPE_TAG }}-${{ hashFiles('.github/workflows/gamescope.yml', 'rootfs/patches/gamescope/*.patch') }}
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git build-essential meson ninja-build cmake pkg-config python3 \
+            glslang-tools hwdata xwayland \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxext-dev libxfixes-dev libxi-dev \
+            libxkbcommon-dev libxmu-dev libxrender-dev libxres-dev libxtst-dev libxxf86vm-dev \
+            libxcb-composite0-dev libxcb-icccm4-dev libxcb-render0-dev libxcb-res0-dev libxcb-xfixes0-dev libxcb-xinput-dev \
+            libxcb-ewmh-dev libxcb-errors-dev libxcb-present-dev libxcb-dri3-dev libxcb-shape0-dev \
+            libdrm-dev libgbm-dev libegl-dev libgles-dev libvulkan-dev libwayland-dev wayland-protocols \
+            libinput-dev libseat-dev libudev-dev libpixman-1-dev liblcms2-dev libavif-dev libdecor-0-dev libei-dev \
+            libpipewire-0.3-dev libluajit-5.1-dev libsdl2-dev libcap-dev
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Source and patches
+        run: |
+          git clone -q --depth 1 --branch "$GAMESCOPE_TAG" --recurse-submodules --shallow-submodules https://github.com/ValveSoftware/gamescope gs
+          for p in rootfs/patches/gamescope/*.patch; do echo "== $p"; patch -d gs -Np1 -i "$GITHUB_WORKSPACE/$p"; done
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Build
+        run: |
+          cd gs
+          meson setup build --prefix=/usr --buildtype=release -Db_ndebug=true \
+            -Dforce_fallback_for=glm,stb,libdisplay-info,libliftoff,vkroots,wlroots \
+            -Denable_openvr_support=false -Denable_tests=false -Dbenchmark=disabled -Dpipewire=enabled
+          meson compile -C build
+          DESTDIR="$GITHUB_WORKSPACE/out/gamescope" meson install -C build --skip-subprojects
+          install -Dm644 LICENSE "$GITHUB_WORKSPACE/out/gamescope/usr/share/licenses/gamescope/LICENSE"
+          ls -la "$GITHUB_WORKSPACE/out/gamescope/usr/bin"
+      - run: tar -C out/gamescope -cf - . | xz -T0 -6 > out/gamescope.tar.xz && ls -la out/gamescope.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gamescope
+          path: out/gamescope.tar.xz
+          retention-days: 14
+          compression-level: 0
