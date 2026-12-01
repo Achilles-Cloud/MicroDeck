@@ -195,6 +195,11 @@ once Steam and Proton are on the card), the RK3568 SPL and watchdog specifics.
       path appears; the open questions are the black screen and the SIGBUS (docs/findings.md). L
 - [ ] gamescope on the GPU: make `VK_EXT_robustness2` nullDescriptor optional, handle the split display/GPU devices
       (gamescope #2070), synthesize an EDID for the DSI panel (Armada patches 0002/0003). L, high risk
+      DuoDeck (2026-12-01 review) runs gamescope 3.17.0 on PanVK on a Mali-G52 (Bifrost v7, Mesa 26.3.1) with six GPU patches
+      (`packages/gamescope/0001-0006`): dummy images instead of nullDescriptor, a render-only primary node falls back to the display
+      card, the uniform buffer range bound to `maxUniformBufferRange` (without it: 58 fps presented, black panel), uncached mappable
+      memory, a lock around closing the KMS device, the blank overlay layer off. Start from those; open for us: Debian has no gamescope
+      package (build it in CI like InputPlumber), 1 GB RAM next to Steam, and the H700's DE33 planes.
 - [x] Gamescope-style scaling without gamescope (v0.9.1): `mdeck-scale` draws the focused game window scaled to the panel on the composite overlay with GLX texture-from-pixmap, Steam's menu and toasts on top, honouring Steam's scaling filter and mode; the screen is never resized. Open: mouse input is not mapped through the scaling; FPS limit (`GAMESCOPE_FPS_LIMIT`) is not implemented.
 - [x] Until real gamescope can run on the GPU keep Xorg + openbox (works, low overhead).
 
@@ -286,6 +291,30 @@ trixie userspace. No gaming stack, but several transferable parts:
       Since the MicroDeck rename it only runs once a release named `microdeck-<device>.img.xz` exists: a pre-rename release cannot update to a
       renamed build (old updater feed gone, old initramfs looks for the old `steamroot` label and the QEMU test, which boots with a fixed initrd, loops
       forever on it; a real card recovers on its next boot because the install also replaces the initrd).
+
+## Ideas from DuoDeck (Producdevity/duodeck, reviewed 2026-12-01)
+Arch Linux ARM for the Anbernic RG DS (RK3568, Mali-G52: Bifrost v7 like our G31, 3 GB RAM), GPL-3.0, credits MicroDeck. Measurements
+for everything marked done: `docs/findings.md`, 2026-12-01.
+- [x] InputPlumber patches 0003-0006 (idle polling, held Deck transfers, unlinked transfers, OUT transfer length): context switches
+      1533/s -> 614/s at idle, feature reports return 65 instead of 0, controller survives a Steam restart. Built in CI. S
+- [x] Panfrost keeps the CPU mapping of cached BOs (Mesa patch): glmark2 up to +69 % (vertex data uploaded per draw), page faults
+      1.3 M -> 7 K per run. Debian's backports Mesa rebuilt with it in CI (`.github/workflows/mesa.yml`). M
+- [x] DXVK-Sarek geometry-shader fallback patch in the GPU Direct3D pack. S
+- [x] ARM64EC DXVK-Sarek: builds and loads, but no CPU gain in a real game and 10-25 MB more memory; kept as `D3D_ARM64EC=1`. S
+- [x] Steam UI: animations of 10 s or more stopped (hero zoom, focus pulse): after a D-pad press the web helper drops from ~1.7 cores to
+      under 0.1 for the next 30 s. S
+- [ ] More of DuoDeck's `steam-effects` options (blurfade, roothas, rvscroll, snapscroll, phfocus, focusfx, focusfirst/focusecho):
+      measure navigation frames per option with software CEF before taking any; some are tuned for its GPU-rendered UI. M
+- [ ] DevTools over a pipe (`--remote-debugging-pipe` + a preload keeping fds 3/4 open, root-only Unix socket relay) instead of the
+      TCP port `mdeck` uses today: closes the port to other local users. M
+- [ ] CEF on the GPU again (`CEF_GPU=1` with `--use-angle=gles`), benchmarked with the animation and blur fixes in place; earlier H700
+      results were worse than software, and DuoDeck reports Quick Access ~30 % slower with the GPU. M
+- [ ] gamescope on PanVK as an opt-in session (section 5). L
+- [ ] PortMaster and native emulators in the Steam library (shortcuts, art, collections; unprivileged squashfs mounts); review the
+      security model first (a port's own home is not a sandbox). L
+- [ ] Per-game component manager (DXVK, FEX, Mesa, Proton variants as compat tools built from symlinks; answer Steam's driver
+      queries without starting Wine, which DuoDeck found takes over a minute per tool). M/L
+- Not needed: their zram setup (same as ours), the bottom-screen companion, Arch as the base.
 
 ## Other projects reviewed (2026-11-26)
 - **Allium OS** (goweiwen/Allium): a Rust launcher for the Miyoo Mini family, not H700. Useful shape: a small always-on daemon
