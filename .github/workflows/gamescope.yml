@@ -92,7 +92,10 @@ jobs:
           install -Dm644 LICENSE "$dest/opt/gamescope/share/licenses/gamescope/LICENSE"
           find "$dest" -type f | sed "s|^$dest||"
           readelf -d "$dest/opt/gamescope/bin/gamescope" | grep -E "RUNPATH|RPATH|NEEDED.*(drm|wayland|xkb|pixman)"
-      - run: tar -C out/gamescope -cf - . | xz -T0 -6 > out/gamescope.tar.xz && ls -la out/gamescope.tar.xz
+      # on a cache hit the build steps, and the packages they install, are skipped
+      - run: |
+          command -v xz >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends xz-utils; }
+          tar -C out/gamescope -cf - . | xz -T0 -6 > out/gamescope.tar.xz && ls -la out/gamescope.tar.xz
       - uses: actions/upload-artifact@v4
         with:
           name: gamescope
