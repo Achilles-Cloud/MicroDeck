@@ -1,6 +1,6 @@
 name: gamescope
 # Valve's gamescope 3.17.0 for Debian trixie arm64, with DuoDeck's GPU patches (rootfs/patches/gamescope/README.md) so it runs on PanVK on
-# Bifrost v7 (the Mali-G31). Experimental: the image does not use it yet.
+# Bifrost v7 (the Mali-G31). The image ships it in /opt/gamescope for the opt-in SESSION=gamescope.
 on:
   push:
     branches: [gamescope-panvk]

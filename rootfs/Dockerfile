@@ -72,3 +72,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends bluez libspa-0.
 RUN apt-get update && apt-get install -y --no-install-recommends firefox-esr abiword gnumeric mousepad pcmanfm xterm tint2 \
       fonts-dejavu-core libxft-dev libgl-dev libxcomposite-dev libxdamage-dev libxfixes-dev \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# gamescope (.github/workflows/gamescope.yml, the image layer installs it in /opt/gamescope) links these; Xwayland runs Steam in it.
+RUN apt-get update && apt-get install -y --no-install-recommends libseat1 libavif16 libluajit-5.1-2 xwayland hwdata \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
