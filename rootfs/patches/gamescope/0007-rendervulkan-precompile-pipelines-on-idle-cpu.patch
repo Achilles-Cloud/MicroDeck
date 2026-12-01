@@ -1,0 +1,21 @@
+Author: MicroDeck
+Subject: rendervulkan: precompile pipelines on idle CPU
+
+On four Cortex-A53 cores PanVK takes over ten minutes to compile every variant, and the warm-up thread
+inherits gamescope's priority, so it competed with Steam's start-up. Variants are compiled on first use
+anyway; the warm-up now only uses idle CPU.
+
+diff --git a/src/rendervulkan.cpp b/src/rendervulkan.cpp
+index 2a1be79..a50fcb1 100644
+--- a/src/rendervulkan.cpp
++++ b/src/rendervulkan.cpp
+@@ -1224,6 +1224,9 @@ VkPipeline CVulkanDevice::compilePipeline(uint32_t layerCount, uint32_t ycbcrMas
+ void CVulkanDevice::compileAllPipelines(std::stop_token st)
+ {
+ 	pthread_setname_np( pthread_self(), "gamescope-shdr" );
++	// Every variant is also compiled on first use; this warm-up only fills the cache, so it runs on idle CPU.
++	sched_param param = {};
++	pthread_setschedparam( pthread_self(), SCHED_IDLE, &param );
+ 
+ 	std::array<PipelineInfo_t, SHADER_TYPE_COUNT> pipelineInfos;
+ #define SHADER(type, layer_count, max_ycbcr, blur_layers) pipelineInfos[SHADER_TYPE_##type] = {SHADER_TYPE_##type, layer_count, max_ycbcr, blur_layers}
