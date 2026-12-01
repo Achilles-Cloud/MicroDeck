@@ -627,3 +627,21 @@ blur removed and the long animations stopped, against software rendering in the 
 Moving through the home screen costs about two cores either way: the work is Steam's UI code, not drawing, so the GPU does not help.
 With no clear gain and the earlier GPU-process crashes under memory pressure, the UI stays in software. Steam's own UI speed is now
 bounded by its React re-rendering on each move.
+
+### The branch's CI image on the RG40XX-H (2026-12-01)
+Run 46660419483 (all jobs green, including `vm-boot` and `upgrade`) installed in place through `mdeck-update` from a local feed
+(`tools/local-update-feed.sh`, over `adb reverse`): download and staging 3 min, install and first boot about 10 min, marked good.
+`tools/smoke.sh` 0 failures, Wi-Fi joined at boot, Mesa `26.1.6-1~bpo13+1+mdeck1`, the patched InputPlumber (feature reports return
+65), 16 animation rules injected, `mdeck-wifi-retry.timer` active. `mdeck-gametest` passes for Hotline Miami (FEX, GL: 38 s to the
+front) and Geometry Wars (Proton, DXVK on PanVK: 56 s); no Panfrost faults in `dmesg`.
+
+The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libgallium`, `libEGL_mesa`, `libGLX_mesa` loaded through
+`LD_LIBRARY_PATH`, confirmed with `LD_DEBUG=libs`), glmark2-es2 off-screen 640x480, three alternating rounds:
+
+| scene | Debian 26.1.6 | MicroDeck +mdeck1 |
+|---|---|---|
+| `build:use-vbo=false` | 395, 400, 409 | 675, 658, 668 (+66 %) |
+| `buffer:update-method=subdata` | 121, 122, 121 | 140, 140, 139 (+16 %) |
+| `buffer:update-method=map` | 70, 71, 71 | 75, 77, 76 (+7 %) |
+| `texture` | 862, 872, 863 | 897, 898, 903 (+4 %) |
+| page faults per run | 1.27-1.30 million | 9,800-10,200 |
