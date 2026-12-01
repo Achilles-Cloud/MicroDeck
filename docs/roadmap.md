@@ -199,9 +199,12 @@ once Steam and Proton are on the card), the RK3568 SPL and watchdog specifics.
       Steam menu over a game gets its own display plane, and a game below the panel's size is scaled by the display (docs/findings.md).
 - [x] Display plane scaling on the H700 (DE33): `kernel/patches/linux/0002-...` advertises the VSU on every channel; a 320x240
       window scans out at 60 fps instead of being composited at 20.
-- [ ] gamescope's composite on PanVK is slow on the Mali-G31: one 640x480 layer costs 23 ms of GPU time (fdinfo), so anything
-      composited runs at 20 fps: a rotated panel (RG28XX) all the time, three or more layers, a cursor. The shaders do not spill but
-      run 1-2 threads per core; profile them, or give the simple cases (one layer, rotation) a fragment-shader path. M
+- [x] gamescope's composite of one layer on the Mali-G31: 23 to 8.5 ms (gamescope patch 0008, measured with `tools/vkcompbench.c`),
+      so a rotated panel (RG28XX) runs at 60 fps. Two or more composited layers are still about 38 ms (20 fps); the same raw-read
+      and LUT savings per layer would roughly halve that. M
+- [ ] DE33 plane updates are not atomic: there is no global double-buffer register, and a layer's address waits for vblank while its
+      size, pitch and scaler apply at once, so changing a scaled plane reads one frame of the old buffer past its end (IOMMU fault, see
+      docs/findings.md). Program DE33 through its register configuration queue as the BSP does, or apply the geometry at vblank. M-L, kernel
 - [x] Gamescope-style scaling without gamescope (v0.9.1): `mdeck-scale` draws the focused game window scaled to the panel on the composite overlay with GLX texture-from-pixmap, Steam's menu and toasts on top, honouring Steam's scaling filter and mode; the screen is never resized. Open: mouse input is not mapped through the scaling; FPS limit (`GAMESCOPE_FPS_LIMIT`) is not implemented.
 - [x] Until real gamescope can run on the GPU keep Xorg + openbox (works, low overhead).
 

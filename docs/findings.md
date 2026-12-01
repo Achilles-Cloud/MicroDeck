@@ -648,7 +648,7 @@ The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libg
 
 ### gamescope on PanVK (the default session; `SESSION=xorg` or the preflight menu for Xorg)
 gamescope 3.17.0, built for trixie in CI (`.github/workflows/gamescope.yml`) with DuoDeck's PanVK patches 0001-0006 by Producdevity and
-our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcommon and pixman it needs. Measured on the RG40XX-H.
+our 0007 and 0008, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcommon and pixman it needs. Measured on the RG40XX-H.
 
 - **The display could not show GPU buffers.** Every import failed with `drmPrimeFDToHandle: Invalid argument`: the DE33 mixers were
   not behind the IOMMU, so the display took only physically contiguous (CMA) buffers, and Panfrost's are not. With
@@ -658,12 +658,23 @@ our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcomm
 - **Direct scanout is free:** fullscreen `glxgears` at 640x480 ran at 60 fps with the GPU at its lowest clock, the client's buffer on
   plane 1. Steam's UI, Geometry Wars and Hotline Miami are all scanned out like this, and the Steam menu over a game gets a second
   plane (no composition). `mdeck-gametest` passes for both games.
-- **Composition is slow:** a single 640x480 layer takes 20-24 ms from wake-up to commit, so a frame reaches the panel every third
-  refresh (20 fps). The same at 648 MHz. DuoDeck measured about 8.5 ms per layer on the Mali-G52. PanVK reports no GPU timestamps,
-  so gamescope's own timing is wall-clock; Panfrost's fdinfo (with `profiling` on) shows it is GPU time: the compute engine busy
-  23 ms and about 15 million cycles per frame for one rotated 640x480 layer. The composite shaders are 500-2300 instructions
-  (Bifrost shaderdb: 43-200 cycles per invocation, no spills, but only 1-2 threads per core), and `--disable-color-management` makes
-  no difference.
+- **Composition was slow, now fits a refresh for one layer:** a single 640x480 layer took 20-24 ms from wake-up to commit, so a frame
+  reached the panel every third refresh (20 fps). Panfrost's fdinfo (with `profiling` on) showed GPU time: the compute engine busy
+  23 ms per frame. `tools/vkcompbench.c` runs gamescope's own composite shader with its descriptor set on PanVK and reproduced the
+  23.1 ms; a plain sample and store of the same frame is 1.0 ms, the format-less store costs nothing, and nine `pow` sRGB curves cost
+  5 ms. With the LUTs unbound the shader takes 7.6 ms, so colour management was two thirds of it: the shaper and blend curves
+  around the LUTs (a decode and encode round trip each) and the tetrahedral 3D LUT (four fetches and a branch).
+  `--disable-color-management` only concerns the display's own colour hardware and keeps the LUTs. Our patch 0008 leaves a single
+  layer in the output encoding, reads an 8-bit sRGB layer through its raw view, and samples the 3D LUT trilinearly:
+
+  | 640x480, one layer through the LUTs | before | 0008 |
+  |---|---|---|
+  | gamescope's composite (bench) | 23.1 ms | 8.5 ms |
+  | rotated (`--force-orientation left`) | 17.4 ms | 6.8 ms |
+  | two layers | 41.5 ms | 38.4 ms |
+
+  Live, fullscreen `glxgears` under `--force-orientation left` went from 20 to 59-60 fps (compute engine busy 509 ms a second). Two or
+  more composited layers are still slow; the display puts them on planes where it can (the Steam menu over a game).
 - **A smaller window was always composited:** the H700 display driver rejected every scaled plane (`-ERANGE` from each test commit,
   seen with `gamescopectl log_liftoff debug`): ROCKNIX's DE33 planes driver set `scaler_mask = 0` ("driver needs improvements"),
   although its UI layers already program each channel's VSU through the VI scaler code. With the scalers advertised
@@ -671,7 +682,13 @@ our 0007, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcomm
   instead of 20, and a 300x300 one is letterboxed on the plane (480x480+80+0) at 60 fps.
 - **Rotated panels** (the RG28XX's sideways 480x640) run under gamescope, which turns the picture from the connector's panel
   orientation (`PANEL_ROTATE` maps to `--force-orientation`). The display cannot rotate a plane, so every frame is composited: 20 fps
-  for a fullscreen client on the RG40XX-H with `--force-orientation left`. Choose Xorg in the preflight menu there for full-rate games.
+  before 0008, 59-60 fps with it for a fullscreen client on the RG40XX-H with `--force-orientation left`.
+- **IOMMU faults at plane changes:** DE33 has no global double-buffer register (mainline skips `SUN8I_MIXER_GLOBAL_DBUFF` on it; the BSP
+  uses its register configuration queue instead), and a layer's address waits for vblank while its size, pitch and scaler apply at
+  once. When a scaled plane changes (a 320x240 or 300x300 window ending, the console coming back), the display reads one frame of the
+  old buffer with the new geometry, past its end: `Page fault for 0x...ff54c000 (master 0)`, one page beyond a 320x240 buffer.
+  Without the IOMMU this read whatever memory followed. One frame, at changes only; the kernel's error print landed on the panel's
+  text console between sessions, so `/etc/sysctl.d/92-console-quiet.conf` keeps errors off the console once the system is up.
 - **Shader warm-up:** gamescope compiles every composite variant in a background thread. Here one A53 core ran for more than 15 minutes
   (in the Bifrost register allocator) without finishing. Variants are also compiled on first use, so 0007 runs the warm-up at
   `SCHED_IDLE`.
