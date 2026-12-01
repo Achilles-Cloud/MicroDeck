@@ -726,3 +726,15 @@ events into the pad's evdev node and reading the Deck controller's input reports
 | held 1.5 s | Steam down 250 ms after the press, up on release |
 | held, A after 100 ms | Steam and A in the same report, so the chord reaches Steam |
 | tap, A 100 ms later | Steam tap first, A after its release (no accidental chord) |
+
+### Quick Access over a game minimized the game (one Xwayland)
+With one Xwayland, opening Quick Access over Geometry Wars moved X focus to Steam's "Big Picture Mode" window, where it stayed after
+Quick Access closed, and Wine reacts to a fullscreen window losing focus by minimizing it. SteamOS's session (ChimeraOS
+`gamescope-session-plus`, `XWAYLAND_COUNT=2`) runs gamescope with `--xwayland-count 2`: gamescope then sets `STEAM_MULTIPLE_XWAYLANDS=1`
+and `STEAM_GAME_DISPLAY_0` to the second server (`src/main.cpp`), Steam starts games there, and its overlays take focus on its own
+server only. `steam-session-gamescope` now does the same, with that session's `SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0` and Steam's input
+method modules. Geometry Wars on `:1` keeps X focus and stays mapped at 640x480 with Quick Access open and after it closes, and
+`mdeck-gametest` passes for Geometry Wars and Hotline Miami.
+
+The IOMMU faults kept showing between sessions after `92-console-quiet.conf` although none were new: the session's terminal (tty7) held
+the lines written before it, and shows whenever the session restarts. `steam-session-prep` now blanks tty7 before every start.
