@@ -738,3 +738,17 @@ method modules. Geometry Wars on `:1` keeps X focus and stays mapped at 640x480 
 
 The IOMMU faults kept showing between sessions after `92-console-quiet.conf` although none were new: the session's terminal (tty7) held
 the lines written before it, and shows whenever the session restarts. `steam-session-prep` now blanks tty7 before every start.
+
+### Black behind Quick Access: Steam's UI on the CPU
+With Quick Access open the game was black around it. `tools/drmgrab.c` (run as root on the handheld) reads back every plane the
+display scans out through DRM (GETFB2 and PRIME), writes each as a PNG with alpha statistics, blends them as the display does into
+`composite.png`, and prints the DE33 layer registers. It showed the game intact on plane 0 (VI channel, XRGB, no zero X bytes) and
+Steam's overlay on plane 1 (ARGB) 100 % opaque, 65 % black: Steam painted its window black where it is transparent on SteamOS.
+`CEF_GPU=0` (`-cef-disable-gpu -cef-disable-gpu-compositing`) does that: Chromium's software compositor gives the window no
+transparency. With GPU compositing the same window is 63 % fully transparent and the game shows beside Quick Access. The gamescope
+session now always runs Steam's UI on the GPU, as SteamOS does; `CEF_GPU` still chooses for the Xorg session. The first opening after
+a session start took about 8 s to paint the panel. A kernel change to the VI layer's alpha mode, made first on a guess, was reverted:
+the register changed, the picture did not.
+
+    adb shell 'cc -O2 -o /tmp/drmgrab drmgrab.c $(pkg-config --cflags --libs libdrm libpng) && /tmp/drmgrab /tmp/grab'
+    adb pull /tmp/grab/composite.png
