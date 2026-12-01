@@ -27,6 +27,10 @@ COPY overlay/ /
 COPY cache/kernel/modules/lib/modules/ /usr/lib/modules/
 # InputPlumber (CI-built) presents the built-in pad to Steam as a Steam Deck controller.
 COPY cache/inputplumber/ /
+# Mesa (CI-built, .github/workflows/mesa.yml): the base's trixie-backports packages with Panfrost's cached-BO patch. Empty in local
+# builds that did not fetch them, which keep the base's packages.
+COPY cache/mesa-debs/ /tmp/mesa-debs/
+RUN if ls /tmp/mesa-debs/*.deb >/dev/null 2>&1; then dpkg -i /tmp/mesa-debs/*.deb; fi && rm -rf /tmp/mesa-debs
 COPY secrets/authorized_keys /root/.ssh/authorized_keys
 COPY secrets/authorized_keys /home/steam/.ssh/authorized_keys
 COPY secrets/nm/ /etc/NetworkManager/system-connections/

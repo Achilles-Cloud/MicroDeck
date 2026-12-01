@@ -1,0 +1,50 @@
+name: mesa
+# Debian's trixie-backports Mesa (the system GL and Vulkan driver), rebuilt unchanged except for tools/mesa/patches/bo-cache-26.1:
+# Panfrost keeps the CPU mapping of cached buffers (from DuoDeck), which glmark2 measured at up to +69 % on the Mali-G31 (docs/findings.md).
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  mesa:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: out
+        with:
+          path: out/mesa-debs
+          key: mesa-debs-${{ hashFiles('.github/workflows/mesa.yml', 'tools/mesa/patches/bo-cache-26.1/*.patch') }}
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Source and build dependencies of trixie-backports' Mesa
+        run: |
+          printf 'Types: deb deb-src\nURIs: http://deb.debian.org/debian\nSuites: trixie trixie-backports\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
+            > /etc/apt/sources.list.d/build.sources
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends devscripts dpkg-dev build-essential fakeroot
+          apt-get build-dep -y -qq -t trixie-backports mesa
+          mkdir -p /build && cd /build && apt-get source -qq -t trixie-backports mesa
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Patch, version and build
+        run: |
+          cd /build/mesa-*/
+          for p in "$GITHUB_WORKSPACE"/tools/mesa/patches/bo-cache-26.1/*.patch; do
+            cp "$p" debian/patches/ && basename "$p" >> debian/patches/series
+          done
+          ver=$(dpkg-parsechangelog -S Version)
+          DEBEMAIL=builder@microdeck DEBFULLNAME=MicroDeck dch -b -v "${ver}+mdeck1" "Panfrost: keep the CPU mapping of cached BOs"
+          DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)" dpkg-buildpackage -b -uc -us
+          mkdir -p "$GITHUB_WORKSPACE/out/mesa-debs"
+          cd /build
+          for pkg in mesa-libgallium libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 mesa-vulkan-drivers; do
+            cp ${pkg}_*_arm64.deb "$GITHUB_WORKSPACE/out/mesa-debs/"
+          done
+          ls -la "$GITHUB_WORKSPACE/out/mesa-debs"
+      - run: tar -C out -cf out/mesa-debs.tar mesa-debs && ls -la out/mesa-debs.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa
+          path: out/mesa-debs.tar
+          retention-days: 14
+          compression-level: 0
