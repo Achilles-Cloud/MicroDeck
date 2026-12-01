@@ -1,7 +1,7 @@
 # MicroDeck on Arch Linux ARM
 
-Design for moving MicroDeck's root filesystem from Debian trixie to Arch Linux ARM (aarch64), as close to SteamOS as the hardware allows,
-with every package pinned per release. Status: design, 2026-12-01.
+Moving MicroDeck's root filesystem from Debian trixie to Arch Linux ARM (aarch64), as close to SteamOS as the hardware allows, with every
+package pinned per release. Status: implemented on the `alarm-base` branch, under test on the RG40XX-H, 2026-12-01.
 
 ## Why
 
@@ -14,7 +14,7 @@ same versions:
 | PanVK and Mesa 26.3 | `extra/mesa`, `extra/vulkan-panfrost` 26.3.1 | Mesa 26.1 from backports; PanVK 26.3.1 cross-built into the GPU Direct3D pack |
 | InputPlumber 0.85.0 | `extra/inputplumber` 0.85.0 | built in CI |
 | libdrm, wayland, Xwayland | 2.4.134, 1.26.0, 24.1.15 | bundled by hand in `/opt/gamescope` |
-| mangoapp | AUR (`mangohud`) | Debian's mangohud lacks it; built in CI |
+| mangoapp | Arch's `extra/mangohud` (x86_64 only) | Debian's mangohud lacks it; built in CI |
 
 Of the about 70 programs and services the Debian image installs by name (checked against the Arch Linux ARM repository databases; the
 libraries come with them as dependencies), every one maps to an Arch Linux ARM package except `adbd` (the device side of adb, used
@@ -57,42 +57,53 @@ patches.
 
 MicroDeck updates whole images, never with `pacman -Syu` on a handheld, so a release is a frozen package set:
 
-1. A `snapshot` job resolves the image's package list against Arch Linux ARM (`pacman -Sp` in an aarch64 container), downloads exactly
-   those package files and builds a repository database from them. It is published as a release asset (`alarm-<date>`), the way Valve
-   publishes `core-3.10`.
-2. MicroDeck's own packages (below) go into a `microdeck` repository built in CI and published the same way.
-3. The image build uses only those two repositories (`pacman.conf` pointing at the release assets), so a rebuild of a tag gives the
-   same files. Moving to newer packages is a deliberate new snapshot, tested like any other change.
+1. `rootfs/alarm/snapshot.sh` runs in Arch Linux ARM's aarch64 rootfs tarball (signature checked against the Arch Linux ARM Build
+   System key), updates it, and downloads every package the image installs (`rootfs/alarm/packages.txt`) and everything our package
+   builds need, with all dependencies (an empty local database makes pacman fetch even what is installed), into `/repo`, a pacman
+   repository named `snapshot`. `.github/workflows/alarm-snapshot.yml` publishes that container as
+   `ghcr.io/<owner>/microdeck-alarm-snapshot:<date>` when a push sets a new date in `rootfs/alarm/snapshot.env`, and never rebuilds a
+   published date: the equivalent of Valve's `core-3.10`. A container image rather than release assets, because package file names
+   carry the `:` of an epoch.
+2. MicroDeck's own packages are built inside that snapshot (`rootfs/alarm/makepkg.sh`, `.github/workflows/alarm-packages.yml`).
+3. The image build (`rootfs/Dockerfile`) uses only `[microdeck]` (our packages, listed first so they win) and `[snapshot]`
+   (`rootfs/alarm/pacman-snapshot.conf`), installing a fresh root with `pacman -r`, so nothing of the tarball (its `alarm` user, its
+   kernel) is in the image and a rebuild of a tag gives the same files. Moving to newer packages is a new date, tested like any other
+   change. On the handheld, pacman has no repositories.
 
-## MicroDeck's packages (PKGBUILDs in `pkgbuild/`)
+## MicroDeck's packages (`rootfs/alarm/pkgbuild/`)
 
 | Package | From | Ours |
 | --- | --- | --- |
-| `gamescope` | Arch Linux ARM's PKGBUILD | patches `rootfs/patches/gamescope/0001-0008` |
-| `inputplumber` | Arch Linux ARM's PKGBUILD | patches `rootfs/patches/inputplumber/0003-0007`, virtual-usb-rs 0005/0006 |
-| `mesa` / `vulkan-panfrost` | Arch Linux ARM's PKGBUILD | the Panfrost BO-cache patch (`tools/mesa/patches/bo-cache-26.1`, ported to 26.3) |
-| `mangohud` | AUR | built with `mangoapp` |
-| `adbd` | to decide: built from AOSP sources or taken from another aarch64 distribution | |
-| `mdeck-gpu-d3d` | `tools/gpu-d3d` | DXVK-Sarek only: PanVK now comes with the system Mesa |
+| `gamescope` 3.17.0-1.1 | Arch's PKGBUILD (Arch Linux ARM builds it unchanged) | patches `rootfs/patches/gamescope/0001-0008` |
+| `inputplumber` 0.85.0-1.1 | Arch's PKGBUILD | patches `rootfs/patches/inputplumber/0003-0007` (0005/0006 on virtual-usb-rs), `ENABLE_METRICS=0` |
+| `mesa`, `vulkan-panfrost` 26.3.1-3.1 | Arch Linux ARM's PKGBUILD (`extra/mesa`) | the Panfrost BO-cache patch (`tools/mesa/patches/bo-cache`) |
+| `mangohud` 0.8.4-1.1 | Arch's `extra/mangohud` PKGBUILD (x86_64 only there) | aarch64, no NVIDIA pieces, mangoplot's numpy/matplotlib optional |
+| `adbd` 34.0.5-1 | Debian trixie's arm64 `adbd` 34.0.5-12, repackaged | its Android libraries and protobuf 32 kept private in `/usr/lib/adbd` |
 
-The kernel stays our own build (`kernel/build.sh`), as today.
+Our pkgrel is upstream's plus `.1`. The GPU Direct3D pack stays as it is (DXVK-Sarek and the PanVK games load); gamescope uses the
+system PanVK (`/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json`), the same Mesa 26.3.1. The kernel stays our own build
+(`kernel/build.sh`).
 
 ## Image build
 
-- `rootfs/Dockerfile` starts from Arch Linux ARM's aarch64 rootfs tarball (imported as a container image) instead of `debian:trixie`,
-  installs the mapped package list from the pinned repositories, and keeps the same layer structure, so `tools/build-rootfs.sh`'s base
-  caching still works.
-- `rootfs/Dockerfile.image` stays: the overlay, the C helpers, the service wiring. The `COPY` of CI-built Mesa debs, gamescope and
-  mangoapp goes away (packages now).
+- `rootfs/Dockerfile`: the fresh root, locale, LSE-Emu, ROCKNIX's modules and firmware, the `steam` user (UID 1000, groups `wheel`,
+  `video`, `input`, `audio`, `render`).
+- `rootfs/Dockerfile.image` stays: the overlay, the C helpers, the service wiring (`sshd.service`). The CI-built Debian artifacts
+  (Mesa debs, `/opt/gamescope`, `/opt/mangohud`, InputPlumber) are packages now.
+- `tools/build-rootfs.sh` hashes the Dockerfile, snapshot date, package list and our package files for the base tag;
+  `tools/fetch-alarm-pkgs.sh` puts CI's packages in `cache/alarm-pkgs` for local builds (Mesa would compile for hours under
+  emulation).
 
-## Debian-specific pieces to port
+## Debian-specific pieces ported
 
-- `apt-get` in `overlay/usr/local/bin/steam-session-prep` (fetches `libxcb-keysyms` on old images: dropped).
-- Service names: `ssh.service` is `sshd.service` on Arch; `adbd.service` comes with our package.
-- Groups: Debian's `netdev` does not exist on Arch (NetworkManager uses polkit); `render`, `video`, `input`, `audio` exist.
-- `locale-gen`, the `steam` user's creation, sudoers, `systemd-zram-generator` (`zram-generator` on Arch), `cloud-guest-utils`
-  (`growpart`).
-- The gamescope session's paths: `/usr/bin/gamescope` instead of `/opt/gamescope/bin`, PanVK's ICD from the system Mesa.
+- `steam-session-prep`'s `apt-get` fallback for `libxcb-keysyms` (in every image now): dropped.
+- `ssh.service` is `sshd.service` (units, preflight menu); `adbd` is `/usr/bin/adbd`.
+- `hostname -I` (Debian's hostname) in the preflight menu: read from `ip` instead.
+- `firefox-esr` is `firefox`, `debian-xterm.desktop` is `xterm.desktop` (desktop mode).
+- Groups: Debian's `netdev` and `sudo` are not used; sudoers names `steam` directly.
+- Timers masked in the image: `man-db`, `e2scrub_all`, `shadow`, `archlinux-keyring-wkd-sync` (no apt timers on Arch).
+- `tools/push-live.sh` reports packages the device lacks instead of installing them; `tests/qemu/desktop_smoke.py` uses the image's
+  own Xvfb (`xorg-server-xvfb`).
 
 ## Session
 
