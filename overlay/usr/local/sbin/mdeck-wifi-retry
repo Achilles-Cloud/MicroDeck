@@ -4,6 +4,20 @@
 # until something asks for it by hand. A manual activation is allowed, so this asks once a minute (mdeck-wifi-retry.timer) while Wi-Fi
 # is on, wlan0 is idle and still allowed to autoconnect: an explicit disconnect (Steam's network settings, nmcli device disconnect)
 # turns that off, and is left alone.
+# The SDIO Wi-Fi chip also fails to start at some boots ("mmc2: Failed to initialize a non-removable card"), which leaves no wlan0
+# at all; rebinding its controller starts it. Once per boot.
+net=${MDECK_NET_DIR:-/sys/class/net}
+mmc=${MDECK_MMC_DRIVER:-/sys/bus/platform/drivers/sunxi-mmc}
+devices=${MDECK_PLATFORM_DEVICES:-/sys/bus/platform/devices}
+sdio=4021000.mmc
+rebound=${MDECK_SDIO_FLAG:-/run/mdeck-sdio-rebound}
+if [ ! -e "$net/wlan0" ] && [ -e "$devices/$sdio" ] && [ ! -e "$rebound" ]; then
+  : >"$rebound"
+  echo "mdeck-wifi-retry: no wlan0, restarting the SDIO Wi-Fi"
+  [ -e "$mmc/$sdio" ] && { echo "$sdio" >"$mmc/unbind"; sleep 1; }
+  echo "$sdio" >"$mmc/bind"
+  exit 0
+fi
 nmcli=${MDECK_NMCLI:-nmcli}
 [ "$($nmcli radio wifi 2>/dev/null)" = enabled ] || exit 0
 state=$($nmcli -g GENERAL.STATE device show wlan0 2>/dev/null)
