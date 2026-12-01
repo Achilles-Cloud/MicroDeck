@@ -34,9 +34,20 @@ patches.
   `https://steamdeck-images.steamos.cloud/vr/<build>/deckard-<build>-<version>.raucb` (a 2.2 MB index) with the rootfs in a casync
   chunk store (`<...>.castr/`). Build 20261130.6161955, version 0.6.0, manifest `release=holo variant=vr arch=aarch64`.
   Zaviya (hashtagbasit/SteamOS-ARM-Handhelds) builds its Snapdragon images from that rootfs with its own kernel and Mesa.
-- Open: the ARM rootfs's package list and CPU baseline. The H700's Cortex-A53 is ARMv8.0 without LSE atomics (Valve's arm64 Steam
-  client already needs MicroDeck's LSE emulation). If Valve builds its ARM packages for ARMv8.2 or newer they cannot run here, and only
-  their packaging and configuration carry over; Arch Linux ARM builds for plain ARMv8.0.
+- What the image holds (rootfs read with desync and `btrfs restore`, no mount; the pacman database is at `/usr/lib/holo/pacmandb`, the
+  list is in `docs/ref/steamos-deckard-20261130-packages.txt`): 979 packages, `ID_LIKE=arch`, glibc 2.43, gcc-libs 15.2.1, systemd 257.7,
+  Valve's gamescope 3.16.30, mangohud 0.8.4.r184 (mangoapp), wayland 1.24.0, libdrm 2.4.131, Xwayland 24.1.9, pipewire 1.6.8, KDE
+  Plasma 6.6.2 with SDDM for desktop mode, `steamos-manager` 26.4.1, `scx-scheds`, a kernel `linux-72-deckard` 7.2.0, and the Steam
+  client as a package (`deckard-steam-rel`). Its game mode is `deckard-steamvr-session` (the headset), not gamescope-session, and there
+  is no InputPlumber. Mesa is Valve's own `deckard-mesa-*` 27.0.0-devel, in aarch64 Linux, aarch64 Android and x86_64 builds (the last
+  for FEX's x86 guests, under `/usr/share/guestos/fex-mesa`); there is no FEX package.
+- CPU baseline: `makepkg.conf` sets no `-march` (`-O2 -pipe -fno-plt -fexceptions`, FORTIFY 3, stack-clash protection, frame
+  pointers), so most packages build for plain ARMv8.0 as Arch Linux ARM does. gamescope (12 LSE instructions, 12 LL/SC loops) and
+  glibc (21 and 21) pair every LSE atomic with a fallback chosen at run time, which the H700's Cortex-A53 (ARMv8.0, no LSE) runs.
+  `libgallium-27.0.0-devel.so` has 3799 LSE instructions and no LL/SC at all: Valve builds Mesa for ARMv8.1 or newer, and it would
+  fault here. So Valve's packaging, versions and session setup are the reference, and Mesa stays Arch Linux ARM's (or ours).
+- Of MicroDeck's package list, everything outside desktop-mode apps is in Valve's image too, except `mesa`/`vulkan-panfrost` (Valve's
+  own Mesa), `inputplumber`, `earlyoom`, `cloud-guest-utils`, `libiio`, `nss-mdns`, `xdotool`, `unclutter` and `xorg-xinit`.
 
 ## Pinning
 
