@@ -2,6 +2,7 @@ cache/*
 !cache/overlay
 !cache/kernel
 !cache/inputplumber
+!cache/mesa-debs
 out/
 .git
 secrets/id_ed25519*

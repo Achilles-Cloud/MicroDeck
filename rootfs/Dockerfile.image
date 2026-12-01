@@ -27,6 +27,10 @@ COPY overlay/ /
 COPY cache/kernel/modules/lib/modules/ /usr/lib/modules/
 # InputPlumber (CI-built) presents the built-in pad to Steam as a Steam Deck controller.
 COPY cache/inputplumber/ /
+# Mesa (CI-built, .github/workflows/mesa.yml): the base's trixie-backports packages with Panfrost's cached-BO patch. Empty in local
+# builds that did not fetch them, which keep the base's packages.
+COPY cache/mesa-debs/ /tmp/mesa-debs/
+RUN if ls /tmp/mesa-debs/*.deb >/dev/null 2>&1; then dpkg -i /tmp/mesa-debs/*.deb; fi && rm -rf /tmp/mesa-debs
 COPY secrets/authorized_keys /root/.ssh/authorized_keys
 COPY secrets/authorized_keys /home/steam/.ssh/authorized_keys
 COPY secrets/nm/ /etc/NetworkManager/system-connections/
@@ -36,7 +40,7 @@ RUN chmod 700 /root/.ssh /home/steam/.ssh && chown -R steam:steam /home/steam/.s
  && ln -sf mdeck-wrap /usr/local/bin/sxx-wrap \
  && chmod +x /usr/local/bin/* /usr/local/sbin/* /usr/lib/systemd/system-sleep/* /usr/bin/inputplumber \
  && systemctl enable ssh.service NetworkManager.service usb-gadget.service firstboot.service \
-      wifi-kick.service steam-session.service systemd-timesyncd.service reach-guard.service earlyoom.service handheld-keys.service mdeck-wifi-import.service inputplumber.service mdeck-zram-recompress.service bluetooth.service mdeck-mark-good.service mdeck-ui-fixes.service mdeck-sleep-config.service mdeck-battery.service mdeck-steam-sleep-watch.service \
+      wifi-kick.service steam-session.service systemd-timesyncd.service reach-guard.service earlyoom.service handheld-keys.service mdeck-wifi-import.service inputplumber.service mdeck-zram-recompress.service bluetooth.service mdeck-mark-good.service mdeck-ui-fixes.service mdeck-sleep-config.service mdeck-battery.service mdeck-steam-sleep-watch.service mdeck-wifi-retry.timer \
  && if [ "$DEV_MODE" = 1 ]; then \
       systemctl enable mdeck-vpad.service; \
       ln -sfn /usr/lib/systemd/system/reboot.target /etc/systemd/system/poweroff.target; \

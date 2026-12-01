@@ -165,18 +165,78 @@ UI_FIXES_JS = """(function(){
 # frame: the library home page sat at about 190 % CPU with nobody touching it and rendered about 5 frames per second; without the blur
 # it idles near 10 % and renders 56 (measured on the RG40XX-H). UI_BLUR=1 in /etc/steam-session.conf keeps Valve's look.
 UI_PERF_CSS = "*,*::before,*::after{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important}"
+# Decorative animations that run 10 s or longer in total stop (the home screen's hero art zooms for 25 s, forth and back, and the focus outline pulses
+# 20 times): each D-pad move restarts them and Steam keeps drawing for about 50 s after it. Found, measured (61 % CPU of four cores for that time,
+# 9 % with them stopped) and first done by Producdevity in DuoDeck's steam-effects (github.com/Producdevity/duodeck); docs/findings.md has ours. Endless ones (spinners) and short ones keep running. The rules are built from the page's own
+# stylesheets, so they follow Steam's renamed classes, and rebuilt when Steam adds a stylesheet.
 UI_PERF_JS = """;(function(){
   if (window.__mdeckUiPerf) return;
   window.__mdeckUiPerf = 1;
+  function total(s) {
+    var d = s.animationDuration.split(","), n = s.animationIterationCount.split(","), out = [];
+    for (var i = 0; i < d.length; i++) {
+      var sec = parseFloat(d[i]) * (d[i].trim().slice(-2) === "ms" ? 0.001 : 1);
+      var it = n[i %% n.length].trim();
+      out.push(sec * (it === "infinite" ? Infinity : (parseFloat(it) || 1)));
+    }
+    return out;
+  }
+  function longAnimations() {
+    var out = [], seen = {};
+    function walk(rules, cond) {
+      for (var i = 0; i < rules.length; i++) {
+        var r = rules[i];
+        if (r instanceof CSSStyleRule) {
+          var s = r.style;
+          if (!s.animationName || s.animationName === "none") continue;
+          var long = total(s).map(function (x) { return x >= 10 && x !== Infinity; });
+          var decl = null;
+          if (long.length === 1 && long[0]) decl = "animation:none!important";
+          else if (long.some(function (x) { return x; }))
+            decl = "animation-play-state:" + long.map(function (x) { return x ? "paused" : "running"; }).join(",") + "!important";
+          if (!decl) continue;
+          var rule = r.selectorText + "{" + decl + "}", full = cond ? cond + "{" + rule + "}" : rule;
+          if (!seen[full]) { seen[full] = 1; out.push(full); }
+        } else if (r.cssRules && !(r instanceof CSSKeyframesRule)) {
+          var c = r instanceof CSSMediaRule ? "@media " + r.conditionText : r instanceof CSSSupportsRule ? "@supports " + r.conditionText : null;
+          walk(r.cssRules, c || cond);
+        }
+      }
+    }
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var sheet = document.styleSheets[i];
+      if (sheet.ownerNode && /^mdeck-/.test(sheet.ownerNode.id || "")) continue;
+      try { walk(sheet.cssRules, null); } catch (e) {}
+    }
+    return out.join("\\n");
+  }
+  function style(id, text) {
+    var s = document.getElementById(id);
+    if (!s) {
+      s = document.createElement("style");
+      s.id = id;
+      (document.head || document.documentElement).appendChild(s);
+    }
+    if (s.textContent !== text) s.textContent = text;
+  }
   function add() {
-    if (document.getElementById("mdeck-perf")) return;
-    var s = document.createElement("style");
-    s.id = "mdeck-perf";
-    s.textContent = %s;
-    (document.head || document.documentElement).appendChild(s);
+    style("mdeck-perf", %s);
+    style("mdeck-anim", longAnimations());
+  }
+  var pending = 0;
+  function later() { if (!pending) pending = setTimeout(function () { pending = 0; add(); }, 300); }
+  function watch() {
+    if (!document.head) return;
+    new MutationObserver(function (ms) {
+      for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
+        var n = ms[i].addedNodes[j];
+        if ((n.tagName === "STYLE" || n.tagName === "LINK") && !/^mdeck-/.test(n.id || "")) { later(); return; }
+      }
+    }).observe(document.head, {childList: true});
+    document.addEventListener("load", function (e) { if (e.target && e.target.tagName === "LINK") later(); }, true);
   }
   add();
-  document.addEventListener("DOMContentLoaded", add);
+  if (document.head) watch(); else document.addEventListener("DOMContentLoaded", function () { add(); watch(); });
 })()""" % json.dumps(UI_PERF_CSS)
 
 

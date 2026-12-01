@@ -1,0 +1,18 @@
+#!/bin/sh
+# Reconnects Wi-Fi that NetworkManager gave up on. A link that drops during association (a weak signal) makes NetworkManager ask for a
+# new password; with no secret agent on a handheld the attempt fails with "no-secrets" and that profile stays blocked from autoconnecting
+# until something asks for it by hand. A manual activation is allowed, so this asks once a minute (mdeck-wifi-retry.timer) while Wi-Fi
+# is on, wlan0 is idle and still allowed to autoconnect: an explicit disconnect (Steam's network settings, nmcli device disconnect)
+# turns that off, and is left alone.
+nmcli=${MDECK_NMCLI:-nmcli}
+[ "$($nmcli radio wifi 2>/dev/null)" = enabled ] || exit 0
+state=$($nmcli -g GENERAL.STATE device show wlan0 2>/dev/null)
+case $state in
+  30*) ;;           # disconnected
+  *) exit 0 ;;      # connected, connecting, unavailable or unmanaged
+esac
+[ "$($nmcli -g GENERAL.AUTOCONNECT device show wlan0 2>/dev/null)" = yes ] || exit 0
+# Only when a saved Wi-Fi network could be joined: otherwise there is nothing to retry.
+$nmcli -g TYPE,AUTOCONNECT connection show 2>/dev/null | grep -q '^802-11-wireless:yes$' || exit 0
+echo "mdeck-wifi-retry: wlan0 idle with saved networks, reconnecting"
+$nmcli --wait 40 device connect wlan0 || echo "mdeck-wifi-retry: no network joined"

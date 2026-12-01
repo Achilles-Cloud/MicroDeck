@@ -15,10 +15,15 @@ apt-get install -y -qq build-essential meson ninja-build pkgconf curl xz-utils p
   libxcb-xfixes0-dev:arm64 libxcb-shm0-dev:arm64 libx11-xcb-dev:arm64 libxcb-glx0-dev:arm64 libxext-dev:arm64 libxfixes-dev:arm64 \
   libxxf86vm-dev:arm64 libxrandr-dev:arm64 libxdamage-dev:arm64 libxcb-keysyms1-dev:arm64 libxcb-dri2-0-dev:arm64 libxcb-xinerama0-dev:arm64 libxcb-randr0-dev:arm64 libwayland-dev:arm64 libwayland-egl-backend-dev:arm64 wayland-protocols libwayland-bin >/dev/null
 
-SRC=/build/mesa-$VER
+# PATCHSET=<name> applies tools/mesa/patches/<name>/*.patch to its own copy of the source; the output name carries it.
+SUFFIX=${PATCHSET:+-$PATCHSET}
+SRC=/build/mesa-$VER$SUFFIX
 if [ ! -d $SRC ]; then
   [ -f /build/mesa-$VER.tar.xz ] || curl -fL -o /build/mesa-$VER.tar.xz https://archive.mesa3d.org/mesa-$VER.tar.xz
   mkdir -p $SRC && tar -xf /build/mesa-$VER.tar.xz -C $SRC --strip-components=1
+  if [ -n "${PATCHSET:-}" ]; then
+    for p in /w/tools/mesa/patches/$PATCHSET/*.patch; do echo "== patch $(basename $p)"; patch -d $SRC -Np1 -i $p; done
+  fi
 fi
 cd $SRC
 
@@ -61,5 +66,5 @@ ninja -C build-arm64 -j"$(nproc)"
 rm -rf /tmp/dest
 DESTDIR=/tmp/dest ninja -C build-arm64 install >/dev/null
 mkdir -p /w/out/mesa
-tar -C /tmp/dest -cJf /w/out/mesa/mesa-$VER-arm64.tar.xz opt/mesa-mdeck
+tar -C /tmp/dest -cJf /w/out/mesa/mesa-$VER$SUFFIX-arm64.tar.xz opt/mesa-mdeck
 ls -la /w/out/mesa/

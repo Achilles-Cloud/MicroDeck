@@ -15,11 +15,22 @@ jobs:
         id: out
         with:
           path: out/inputplumber
-          key: inputplumber-${{ env.INPUTPLUMBER_TAG }}-${{ hashFiles('.github/workflows/inputplumber.yml') }}
+          key: inputplumber-${{ env.INPUTPLUMBER_TAG }}-${{ hashFiles('.github/workflows/inputplumber.yml', 'rootfs/patches/inputplumber/*.patch') }}
       - if: steps.out.outputs.cache-hit != 'true'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential pkg-config libudev-dev libevdev-dev libiio-dev libclang-dev clang curl git
       - if: steps.out.outputs.cache-hit != 'true'
         run: git clone --depth 1 --branch "$INPUTPLUMBER_TAG" https://github.com/ShadowBlip/InputPlumber.git ip
+      # Idle-cost and Deck-controller fixes by Producdevity from DuoDeck (rootfs/patches/inputplumber/README.md). 0005/0006 patch the
+      # virtual-usb-rs revision InputPlumber locks, which Cargo then takes from the patched local copy.
+      - if: steps.out.outputs.cache-hit != 'true'
+        run: |
+          rev=$(sed -n 's/^source = "git+https:\/\/github.com\/ShadowBlip\/virtual-usb-rs.git?rev=\([0-9a-f]*\)#.*/\1/p' ip/Cargo.lock)
+          test -n "$rev"
+          git clone -q https://github.com/ShadowBlip/virtual-usb-rs.git virtual-usb-rs
+          git -C virtual-usb-rs checkout -q "$rev"
+          for p in rootfs/patches/inputplumber/000[34]-*.patch; do patch -d ip -Np1 -i "$GITHUB_WORKSPACE/$p"; done
+          for p in rootfs/patches/inputplumber/000[56]-*.patch; do patch -d virtual-usb-rs -Np1 -i "$GITHUB_WORKSPACE/$p"; done
+          printf '\n[patch."https://github.com/ShadowBlip/virtual-usb-rs.git"]\nvirtual-usb = { path = "../virtual-usb-rs" }\n' >> ip/Cargo.toml
       - if: steps.out.outputs.cache-hit != 'true'
         run: curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
       - if: steps.out.outputs.cache-hit != 'true'

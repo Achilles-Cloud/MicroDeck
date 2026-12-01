@@ -532,3 +532,116 @@ only complaint is "no valid GPUs", as expected without a Mali. The test on the M
   game's environment either. `GAME_ENV="NAME=value ..."` in `/etc/steam-session.conf` now exports variables to Steam and so to every game and
   tool (FEX_* variables reach the emulator).
 
+
+## 2026-12-01: ideas from DuoDeck, measured on the RG40XX-H
+
+[DuoDeck](https://github.com/Producdevity/duodeck) by [Producdevity](https://github.com/Producdevity) (Arch Linux ARM on the Anbernic RG DS: RK3568, Mali-G52, which is Bifrost v7 like our
+G31) carries patches for InputPlumber, Mesa, DXVK-Sarek and gamescope, and Steam UI tweaks. The ones below were taken over and measured
+here (branch `duodeck-adoptions`). Tools: `tools/ipbench.sh`, `tools/deck-feature-report.py`, `tools/fpscount.c` (frames a window shows,
+from X Damage), `tools/proccpu.sh`, `tools/procmem.sh`, `tools/cpuwin.sh`, `tools/uiafterpress.sh`, `tools/mesa/glbench-ab.py`.
+
+### InputPlumber patches 0003-0006 (shipped)
+Idle on Steam's home screen, two 30 s windows each:
+
+| | stock v0.85.0 | patched |
+|---|---|---|
+| InputPlumber CPU, % of one core | 1.9, 1.9 | 1.2, 1.2 |
+| context switches/s | 1533, 1532 | 615, 613 |
+| 65-byte HID feature report to the Deck controller (hidraw, `HIDIOCSFEATURE`) | returns 0 (3 of 3) | returns 65 (5 of 5) |
+
+Input still reaches Steam (D-pad presses through InputPlumber move focus). After a Steam restart with the patched build the controller
+stayed attached (three hidraw nodes); the kernel logged the cancelled transfer (`vhci_hcd: unlink`, `urb->status -104`) and no
+disconnect, and input worked again once Steam was back. Stock returning 0 for feature reports matters for SDL programs (they leave a
+Steam Deck controller unopened when the report is short).
+
+### Steam UI: long animations stopped (shipped in `mdeck ui-fixes`)
+The home screen runs the hero art zoom (25 s, forth and back) and a focus outline pulse (1.2 s x 20) after every D-pad move. With
+software rendering on four A53 cores that is the idle cost of the home screen. 30 s windows starting right after one press, three each:
+
+| | blur removed only (before) | plus animations of 10 s or more stopped |
+|---|---|---|
+| frames Steam's window drew per s | 18.6, 29.9, 30.5 | 1.5, 1.6, 1.6 |
+| web helper CPU, % of one core | 156, 178, 179 | 6, 6, 36 |
+| whole system CPU, % of all cores | 52, 59, 60 | 9, 9, 18 |
+
+The rules are built from the page's own stylesheets (16 rules on the current client: hero zoom, focus pulse, battery and a few others),
+so they follow Steam's renamed classes. `document.getAnimations()` after a press shows the zoom gone and the pulse paused; short
+transitions still run and the focused capsule still lifts and outlines.
+
+### Panfrost keeps cached BOs mapped (Mesa patch, shipped through `.github/workflows/mesa.yml`)
+glmark2-es2 off-screen at 640x480, 8 s per scene, stock and patched Mesa 26.3.1 in separate prefixes, three alternating rounds:
+
+| scene | stock | patched |
+|---|---|---|
+| `build:use-vbo=false` (vertex data uploaded every draw) | 412, 422, 418 | 700, 707, 711 (+69 %) |
+| `buffer:update-method=subdata` | 124, 124, 126 | 145, 147, 146 (+17 %) |
+| `buffer:update-method=map` | 72, 73, 72 | 78, 79, 79 (+10 %) |
+| `texture` (control) | 864, 881, 869 | 915, 898, 927 (+5 %) |
+| minor page faults per run (all four scenes) | 1.31-1.34 million | 7,200-7,400 |
+
+The system's Mesa is Debian's trixie-backports 26.1.6, so the patch was ported to 26.1 (only the context of its second hunk differs) and
+the package is rebuilt with it unchanged otherwise; the image installs those packages over the base's.
+
+### DXVK-Sarek for ARM64EC (built, not the default)
+llvm-mingw's ARM64EC target builds Sarek 1.14.1 with the `.hexpthk`/`.a64xrm` sections Proton's own DLLs carry, and a 64-bit game loads it
+from `aarch64-windows` (8-Bit Bayonetta, D3D11 on PanVK: no `c000007b`, picture correct). Against the x86_64 build under FEX in the same
+slot, alternating, title screen at its 60 fps cap:
+
+| | x86_64 build (FEX) | ARM64EC build |
+|---|---|---|
+| frames/s | 60.0 | 60.0 |
+| game processes CPU, % of one core | 85.5-85.9 | 84.5-85.1, 87.2-87.5 |
+| game processes PSS | 167-169 MB | 178-196 MB |
+
+No CPU saved in a real game, and 10-25 MB more memory, so the x86_64 build stays the default; `D3D_ARM64EC=1` in
+`/etc/steam-session.conf` uses the ARM64EC one (pack version 2 carries both). DuoDeck's gain came from synthetic D3D programs.
+DuoDeck's geometry-shader patch (no geometry shader in DXVK's copy/blit/resolve passes on a device without the feature; PanVK on
+Bifrost has none, and DREDGE crashed on it there) is in every build of the pack. DXVK's HUD draws only its first line on PanVK
+(`DXVK_HUD=fps,devinfo` shows just the device name); count frames with `tools/fpscount.c` instead.
+
+### Found on the way: Wi-Fi stayed off after a dropped association (fixed)
+The handheld booted with Wi-Fi off and stayed so for an hour. NetworkManager's log: the 4-way handshake completed, the link dropped
+during association (-77 dBm on 5 GHz), NetworkManager asked for a new password, no secret agent answered (`no-secrets`), and the profile
+was then blocked from autoconnecting. `mdeck-wifi-retry.timer` reconnects once a minute when wlan0 is idle but allowed to autoconnect
+(`nmcli device connect wlan0`); an explicit disconnect sets the device's autoconnect off and is left alone. Both cases checked on the
+device.
+
+### Steam UI: DuoDeck's `focusfx` while navigating (measured, not shipped)
+`focusfx` (no shine sweep or ring settle on the focused home capsule, brightness/shadow switch at once) uses class names from DuoDeck's
+Steam build; ours (client 1793740892) has the same ones. Injected live into the Big Picture page, 10 s of D-pad presses on the home
+screen (`tools/navbench.sh`), six alternating rounds each: 11.1 frames/s mean with it (10.1-12.5), 10.1 without (9.2-11.3); web helper
+about 188 % against 204 % of a core. The ranges overlap and the class names break with the next client that renames them, so it is not
+shipped. Navigating the home screen keeps the web helper at about two cores with or without it: the cost is Steam re-rendering its UI
+on each move (DuoDeck's `focusfirst`/`focusecho` scheduling changes aim there), not these effects.
+
+### Steam UI on the GPU again, with DuoDeck's settings (not switched)
+`CEF_GPU=1` with `WEBHELPER_EXTRA_ARGS=--use-angle=gles` (the UI reports `ANGLE (Mesa, Mali-G31 MC1 (Panfrost), OpenGL ES 3.1)`), with the
+blur removed and the long animations stopped, against software rendering in the same state:
+
+| | software (`CEF_GPU=0`) | GPU, ANGLE on GLES |
+|---|---|---|
+| 30 s after a press: frames/s, web helper, system | 1.5-1.6, 6-36 %, 9-18 % | 1.4-1.5, 8-13 %, 10 % |
+| 10 s of D-pad presses: frames/s | 9.2-11.3 (mean 10.1) | 10.3-12.4 (mean 11.4) |
+| same: web helper, % of one core | about 204 | 191-207 |
+
+Moving through the home screen costs about two cores either way: the work is Steam's UI code, not drawing, so the GPU does not help.
+With no clear gain and the earlier GPU-process crashes under memory pressure, the UI stays in software. Steam's own UI speed is now
+bounded by its React re-rendering on each move.
+
+### The branch's CI image on the RG40XX-H (2026-12-01)
+Run 46660419483 (all jobs green, including `vm-boot` and `upgrade`) installed in place through `mdeck-update` from a local feed
+(`tools/local-update-feed.sh`, over `adb reverse`): download and staging 3 min, install and first boot about 10 min, marked good.
+`tools/smoke.sh` 0 failures, Wi-Fi joined at boot, Mesa `26.1.6-1~bpo13+1+mdeck1`, the patched InputPlumber (feature reports return
+65), 16 animation rules injected, `mdeck-wifi-retry.timer` active. `mdeck-gametest` passes for Hotline Miami (FEX, GL: 38 s to the
+front) and Geometry Wars (Proton, DXVK on PanVK: 56 s); no Panfrost faults in `dmesg`.
+
+The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libgallium`, `libEGL_mesa`, `libGLX_mesa` loaded through
+`LD_LIBRARY_PATH`, confirmed with `LD_DEBUG=libs`), glmark2-es2 off-screen 640x480, three alternating rounds:
+
+| scene | Debian 26.1.6 | MicroDeck +mdeck1 |
+|---|---|---|
+| `build:use-vbo=false` | 395, 400, 409 | 675, 658, 668 (+66 %) |
+| `buffer:update-method=subdata` | 121, 122, 121 | 140, 140, 139 (+16 %) |
+| `buffer:update-method=map` | 70, 71, 71 | 75, 77, 76 (+7 %) |
+| `texture` | 862, 872, 863 | 897, 898, 903 (+4 %) |
+| page faults per run | 1.27-1.30 million | 9,800-10,200 |
