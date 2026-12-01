@@ -605,3 +605,11 @@ during association (-77 dBm on 5 GHz), NetworkManager asked for a new password, 
 was then blocked from autoconnecting. `mdeck-wifi-retry.timer` reconnects once a minute when wlan0 is idle but allowed to autoconnect
 (`nmcli device connect wlan0`); an explicit disconnect sets the device's autoconnect off and is left alone. Both cases checked on the
 device.
+
+### Steam UI: DuoDeck's `focusfx` while navigating (measured, not shipped)
+`focusfx` (no shine sweep or ring settle on the focused home capsule, brightness/shadow switch at once) uses class names from DuoDeck's
+Steam build; ours (client 1793740892) has the same ones. Injected live into the Big Picture page, 10 s of D-pad presses on the home
+screen (`tools/navbench.sh`), six alternating rounds each: 11.1 frames/s mean with it (10.1-12.5), 10.1 without (9.2-11.3); web helper
+about 188 % against 204 % of a core. The ranges overlap and the class names break with the next client that renames them, so it is not
+shipped. Navigating the home screen keeps the web helper at about two cores with or without it: the cost is Steam re-rendering its UI
+on each move (DuoDeck's `focusfirst`/`focusecho` scheduling changes aim there), not these effects.
