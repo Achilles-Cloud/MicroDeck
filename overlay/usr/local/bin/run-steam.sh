@@ -93,7 +93,9 @@ if [ "${STEAMOS:-0}" = 1 ]; then
   rm -f "$STEAMOS_STEAM_REBOOT_SENTINEL" "$STEAMOS_STEAM_SHUTDOWN_SENTINEL"
 fi
 cef=(-cef-disable-gpu -cef-disable-gpu-compositing)
-[ "${CEF_GPU:-0}" = 1 ] && cef=()
+# Under gamescope Steam's overlays (Quick Access, the menus over a game) are windows of their own, and only GPU compositing gives them
+# a transparent background: software compositing paints it opaque black over the game.
+[ "${CEF_GPU:-0}" = 1 ] || [ "${MDECK_GAMESCOPE:-0}" = 1 ] && cef=()
 [ -n "${CDP_PORT:-}" ] && cef+=(-cef-enable-debugging -devtools-port "$CDP_PORT")
 cd "$root"
 while :; do
