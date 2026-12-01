@@ -13,6 +13,8 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 # from gamescope-session-plus and its Steam session
 export SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
 export QT_IM_MODULE=steam GTK_IM_MODULE=Steam
+# Steam writes the performance overlay level here and mangoapp (started by the client script) draws it
+export MANGOHUD_CONFIGFILE=$(mktemp "$XDG_RUNTIME_DIR/mangohud.XXXXXXXX")
 set --
 case ${PANEL_ROTATE:-} in
   normal|left|right) set -- --force-orientation "$PANEL_ROTATE" ;;

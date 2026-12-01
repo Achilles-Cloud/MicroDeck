@@ -1,0 +1,47 @@
+name: mangohud
+# MangoHud's mangoapp for Debian trixie arm64: Steam's performance overlay under gamescope (Debian's mangohud is built without it).
+# Only mangoapp is shipped, in /opt/mangohud/bin; MangoHud's Vulkan layer stays out of games.
+on:
+  push:
+    branches: [gamescope-panvk]
+    paths: ['.github/workflows/mangohud.yml']
+  workflow_dispatch:
+  workflow_call:
+env:
+  MANGOHUD_TAG: 'v0.8.4'
+
+jobs:
+  mangohud:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: out
+        with:
+          path: out/mangohud
+          key: mangohud-${{ env.MANGOHUD_TAG }}-${{ hashFiles('.github/workflows/mangohud.yml') }}
+      - if: steps.out.outputs.cache-hit != 'true'
+        name: Build
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git build-essential meson ninja-build pkg-config python3 \
+            python3-mako glslang-tools libx11-dev libxkbcommon-dev libwayland-dev wayland-protocols libglfw3-dev libgl-dev \
+            libdbus-1-dev libxrandr-dev nlohmann-json3-dev libvulkan-dev
+          git clone -q --depth 1 --branch "$MANGOHUD_TAG" https://github.com/flightlessmango/MangoHud mh
+          meson setup mh/build mh --prefix=/opt/mangohud --buildtype=release -Dmangoapp=true -Dmangohudctl=false \
+            -Dwith_nvml=disabled -Dwith_xnvctrl=disabled -Dinclude_doc=false -Dtests=disabled
+          ninja -C mh/build src/mangoapp
+          install -Dm755 mh/build/src/mangoapp out/mangohud/opt/mangohud/bin/mangoapp
+          install -Dm644 mh/LICENSE out/mangohud/opt/mangohud/share/licenses/mangohud/LICENSE
+          ldd out/mangohud/opt/mangohud/bin/mangoapp
+      # on a cache hit the build step, and the packages it installs, are skipped
+      - run: |
+          command -v xz >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends xz-utils; }
+          tar -C out/mangohud -cf - . | xz -T0 -6 > out/mangohud.tar.xz && ls -la out/mangohud.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangohud
+          path: out/mangohud.tar.xz
+          retention-days: 14
+          compression-level: 0

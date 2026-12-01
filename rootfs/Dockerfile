@@ -74,5 +74,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends firefox-esr abi
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # gamescope (.github/workflows/gamescope.yml, the image layer installs it in /opt/gamescope) links these; Xwayland runs Steam in it.
-RUN apt-get update && apt-get install -y --no-install-recommends libseat1 libavif16 libluajit-5.1-2 xwayland hwdata \
+# mangoapp (/opt/mangohud) needs GLFW.
+RUN apt-get update && apt-get install -y --no-install-recommends libseat1 libavif16 libluajit-5.1-2 xwayland hwdata libglfw3 \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
