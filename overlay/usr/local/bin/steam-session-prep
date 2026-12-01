@@ -14,11 +14,6 @@ if [ "${PADMAP:-0}" = 1 ]; then
   pgrep -x padmap >/dev/null || /usr/local/bin/padmap &
 fi
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
-# The GPU Direct3D pack's PanVK library needs libxcb-keysyms, which images before v0.9.5 lack: fetch it when the network is up (run-steam.sh keeps the
-# pack off until it is there)
-if [ "${GPU_D3D:-1}" = 1 ] && ! ldconfig -p | grep -q 'libxcb-keysyms.so.1' && curl -fsI --max-time 4 https://deb.debian.org -o /dev/null; then
-  DEBIAN_FRONTEND=noninteractive timeout 60 sh -c 'apt-get update -qq && apt-get install -y -qq libxcb-keysyms1' >/dev/null 2>&1
-fi
 # Steam and FEX leave shared memory behind when a session is killed; a full /dev/shm (tmpfs, half of RAM)
 # makes the next process that maps a segment die with SIGBUS (Steam's overlay in every game launch).
 find /dev/shm -maxdepth 1 -user steam \( -name "u1000-*" -o -name "fex-*" -o -name "sem.*" \) -delete 2>/dev/null

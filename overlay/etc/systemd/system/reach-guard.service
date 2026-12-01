@@ -1,6 +1,6 @@
 [Unit]
 Description=Reboot when the device has no adb or SSH reachability for 5 minutes
-After=usb-gadget.service ssh.service
+After=usb-gadget.service sshd.service
 
 [Service]
 ExecStart=/usr/local/sbin/reach-guard

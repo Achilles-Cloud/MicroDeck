@@ -31,6 +31,7 @@ toggle_conf() {  # toggle_conf KEY DEFAULT
 active() { systemctl is-active --quiet "$1" && echo 1 || echo 0; }
 wifi_ssid() { nmcli -t -e no -f active,ssid dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1; }
 online() { [ "$(nmcli -t -f STATE general 2>/dev/null)" = connected ]; }
+address() { ip -4 -o addr show scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]; exit}'; }
 
 state() {  # current values, one per line, for the labels
   [ -f "${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}" ] && sleep_on=0 || sleep_on=1
@@ -38,7 +39,7 @@ state() {  # current values, one per line, for the labels
   arm64ec=$(conf_value D3D_ARM64EC); arm64ec=${arm64ec:-0}
   session=$(conf_value SESSION); session=${session:-gamescope}
   blur=$(conf_value UI_BLUR); blur=${blur:-0}
-  usb=$(active usb-gadget); ssh=$(active ssh)
+  usb=$(active usb-gadget); ssh=$(active sshd)
 }
 
 info() {  # info TEXT...: show a message with one way back
@@ -92,7 +93,7 @@ wifi() {
     local rc=$?
     done_busy
     if [ "$rc" = 0 ]; then
-      info "Connected to $ssid." "Address: $(hostname -I 2>/dev/null | awk '{print $1}')"
+      info "Connected to $ssid." "Address: $(address)"
       return
     fi
     info "Could not join $ssid." "$(printf '%s\n' "$out" | grep -v '^$' | tail -1 | sed 's/^Error: //' | cut -c1-160)" "Check the password and try again."
@@ -150,8 +151,8 @@ while :; do
     arm64ec) toggle_conf D3D_ARM64EC 0 ;;
     blur) toggle_conf UI_BLUR 0 ;;
     usb) if [ "$usb" = 1 ]; then sudo -n systemctl stop usb-gadget; else sudo -n systemctl start usb-gadget; fi ;;
-    ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now ssh >/dev/null 2>&1; else sudo -n systemctl enable --now ssh >/dev/null 2>&1; fi ;;
-    net) info "Host: $(hostname).local" "Address: $(hostname -I 2>/dev/null | awk '{print $1}')" "Wi-Fi: $(wifi_ssid)" ;;
+    ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now sshd >/dev/null 2>&1; else sudo -n systemctl enable --now sshd >/dev/null 2>&1; fi ;;
+    net) info "Host: $(cat /proc/sys/kernel/hostname).local" "Address: $(address)" "Wi-Fi: $(wifi_ssid)" ;;
     update)
       tag=$(sudo -n /usr/local/sbin/mdeck-update check 2>&1 | tail -1); rc=${PIPESTATUS[0]}
       case $rc in

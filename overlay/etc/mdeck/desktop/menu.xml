@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
   <menu id="root-menu" label="MicroDeck">
-    <item label="Web browser"><action name="Execute"><command>firefox-esr</command></action></item>
+    <item label="Web browser"><action name="Execute"><command>firefox</command></action></item>
     <item label="Documents (AbiWord)"><action name="Execute"><command>abiword</command></action></item>
     <item label="Spreadsheets (Gnumeric)"><action name="Execute"><command>gnumeric</command></action></item>
     <item label="Text editor"><action name="Execute"><command>mousepad</command></action></item>

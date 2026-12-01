@@ -1,6 +1,6 @@
 # InputPlumber patches
 
-Applied to InputPlumber v0.85.0 by `.github/workflows/inputplumber.yml`. 0003-0006 were written by [Producdevity](https://github.com/Producdevity) for
+Applied to InputPlumber v0.85.0 by its Arch package (`rootfs/alarm/pkgbuild/inputplumber`). 0003-0006 were written by [Producdevity](https://github.com/Producdevity) for
 [DuoDeck](https://github.com/Producdevity/duodeck) (`packages/inputplumber`, GPL-3.0), which measured them on the RG DS (RK3568), and taken
 unchanged apart from an `Author`/`Origin` header. DuoDeck's 0001/0002 (touchscreen as trackpads) are not needed on handhelds without a
 touchscreen.

@@ -1,7 +1,7 @@
 [Unit]
 Description=First boot: data partition for /home, SSH host keys
 ConditionPathExists=!/var/lib/firstboot.done
-Before=ssh.service
+Before=sshd.service
 After=local-fs.target
 
 [Service]

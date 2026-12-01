@@ -1,0 +1,9 @@
+# The frozen Arch Linux ARM package set of a MicroDeck release: the aarch64 rootfs tarball (imported as BASE, see
+# .github/workflows/alarm-snapshot.yml), updated, with every package the image and our package builds need in /repo
+# (rootfs/alarm/snapshot.sh). Published as ghcr.io/<owner>/microdeck-alarm-snapshot:<date> and never rebuilt for that date.
+ARG BASE=microdeck-alarm-tarball
+FROM ${BASE}
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY rootfs/alarm/snapshot.sh rootfs/alarm/packages.txt /usr/local/share/mdeck-snapshot/
+COPY rootfs/alarm/pkgbuild/ /usr/local/share/mdeck-snapshot/pkgbuild/
+RUN bash /usr/local/share/mdeck-snapshot/snapshot.sh && rm -rf /var/cache/pacman/pkg/*

@@ -41,6 +41,8 @@ pciutils
 usbutils
 evtest
 htop
+pv
+which
 python
 gcc
 avahi
@@ -67,11 +69,15 @@ xorg-xset
 xorg-xprop
 xorg-xwininfo
 xorg-xdpyinfo
+xorg-xwd
+xorg-xsetroot
+xorg-xrdb
 xf86-input-libinput
 xdotool
 unclutter
 openbox
 xorg-xwayland
+xorg-server-xvfb  # tests/qemu/desktop_smoke.py runs the desktop on it in the virtual device
 gamescope
 seatd
 inputplumber
@@ -83,6 +89,7 @@ pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
+pipewire-audio
 alsa-utils
 ffmpeg
 

@@ -1,10 +1,7 @@
 cache/*
 !cache/overlay
 !cache/kernel
-!cache/inputplumber
-!cache/mesa-debs
-!cache/gamescope
-!cache/mangohud
+!cache/alarm-pkgs
 out/
 .git
 secrets/id_ed25519*

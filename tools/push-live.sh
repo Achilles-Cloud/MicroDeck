@@ -1,7 +1,7 @@
 #!/bin/bash
 # Applies the repository to the running device without reflashing or rebuilding, so installed games and the
-# Steam login survive: overlay files (only those that differ), the C helpers (compiled on the device), the
-# packages named in rootfs/Dockerfile that the device lacks, then reloads systemd.
+# Steam login survive: overlay files (only those that differ), the C helpers (compiled on the device), a check for
+# packages named in rootfs/alarm/packages.txt that the device lacks, then reloads systemd.
 #   tools/push-live.sh [-r] [package ...]
 # -r restarts steam-session when a file the session reads changed (it ends a running game).
 # Not covered, so these still need a rebuild: the kernel, U-Boot and the lse_emu.so preload.
@@ -14,23 +14,9 @@ HOST=${DEV_HOST:-microdeck-rg40xx.local}
 SSH=(ssh -p "${DEV_PORT:-22}" -i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
 dev() { "${SSH[@]}" "root@$HOST" "$@"; }
 
-# Packages the image installs, read from the Dockerfile's apt-get lines (backports pin and flags dropped).
-pkgs=$(python - <<'PY'
-import re
-s = open("rootfs/Dockerfile", newline="").read().replace(chr(92) + chr(10), " ")
-out = []
-for m in re.finditer(r"apt-get install([^&\n]*)", s):
-    t = m.group(1).split()
-    skip = False
-    for w in t:
-        if skip: skip = False; continue
-        if w == "-t": skip = True; continue
-        if w.startswith("-") or w in ("locales",): continue
-        out.append(w)
-print(" ".join(dict.fromkeys(out)))
-PY
-)
-pkgs="$pkgs $*"
+# Packages the image installs (rootfs/alarm/packages.txt). The device has no package repositories (whole-image updates), so a missing
+# one is reported, and needs a new image.
+pkgs="$(grep -vE '^\s*(#|$)' rootfs/alarm/packages.txt | sed 's/\s*#.*//' | tr '\n' ' ') $*"
 
 # Overlay files whose content differs from the device's.
 local_sums=$(cd overlay && find . -type f ! -name .keep -print0 | sort -z | xargs -0 sha256sum | sed -E 's| \*?\./| /|')
@@ -51,8 +37,8 @@ else
 fi
 tar -C rootfs/src -cf - --exclude=lse_emu.c . | dev 'mkdir -p /usr/local/src && tar -xf - -C /usr/local/src --no-same-owner --no-overwrite-dir'
 dev "set -e
-  missing=\$(for p in $pkgs; do dpkg -s \$p >/dev/null 2>&1 || echo \$p; done)
-  [ -z \"\$missing\" ] || { echo \"push-live: installing \$missing\"; apt-get update -qq && apt-get install -y -qq --no-install-recommends -o Dpkg::Options::=--force-confold \$missing; }
+  missing=\$(pacman -T $pkgs || true)
+  [ -z \"\$missing\" ] || echo \"push-live: the device lacks \$missing: build and install a new image\"
   gcc -O2 -Wall -o /usr/local/bin/padmap /usr/local/src/padmap.c
   gcc -O2 -Wall -o /usr/local/bin/memload /usr/local/src/memload.c
   mkdir -p /usr/local/lib/mdeck && gcc -O2 -Wall -shared -fPIC -o /usr/local/lib/mdeck/vk-fake-drm.so /usr/local/src/vk-fake-drm.c -ldl
