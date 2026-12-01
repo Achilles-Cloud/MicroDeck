@@ -44,8 +44,12 @@ patches.
 - CPU baseline: `makepkg.conf` sets no `-march` (`-O2 -pipe -fno-plt -fexceptions`, FORTIFY 3, stack-clash protection, frame
   pointers), so most packages build for plain ARMv8.0 as Arch Linux ARM does. gamescope (12 LSE instructions, 12 LL/SC loops) and
   glibc (21 and 21) pair every LSE atomic with a fallback chosen at run time, which the H700's Cortex-A53 (ARMv8.0, no LSE) runs.
-  `libgallium-27.0.0-devel.so` has 3799 LSE instructions and no LL/SC at all: Valve builds Mesa for ARMv8.1 or newer, and it would
-  fault here. So Valve's packaging, versions and session setup are the reference, and Mesa stays Arch Linux ARM's (or ours).
+  `libgallium-27.0.0-devel.so` has 3799 LSE instructions and no LL/SC at all (Mesa built for ARMv8.1 or newer). LSE-Emu
+  (`rootfs/src/lse_emu.c`, in `/etc/ld.so.preload`) would run it anyway: it traps each LSE site once and patches it into a branch to an
+  LL/SC stub, as it does for Valve's ARMv8.2 Wine and FEX (1,897 sites). Its drivers are what rule it out: Vulkan is Turnip only
+  (`libvulkan_freedreno.so`), GL is freedreno and zink, and `sun4i-drm_dri.so` is only the display-only entry that pairs a display with
+  a render GPU, with no Mali behind it. Mesa stays Arch Linux ARM's (Panfrost, PanVK) with our patches; Valve's packaging, versions
+  and session setup are the reference for everything else, and any LSE-built package of theirs is usable under LSE-Emu.
 - Of MicroDeck's package list, everything outside desktop-mode apps is in Valve's image too, except `mesa`/`vulkan-panfrost` (Valve's
   own Mesa), `inputplumber`, `earlyoom`, `cloud-guest-utils`, `libiio`, `nss-mdns`, `xdotool`, `unclutter` and `xorg-xinit`.
 
