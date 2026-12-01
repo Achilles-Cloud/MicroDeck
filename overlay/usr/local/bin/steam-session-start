@@ -1,11 +1,20 @@
 #!/bin/sh
 # Run by steam-session.service as the steam user: the Xorg session (steam-session-x through startx), or with SESSION=gamescope
-# in /etc/steam-session.conf gamescope on the display with Steam inside it (steam-session-gamescope). Desktop mode and a
-# handheld without the GPU Direct3D pack's PanVK (installed on Steam's first start) always use Xorg.
+# in /etc/steam-session.conf gamescope on the display with Steam inside it (steam-session-gamescope). Desktop mode, a
+# handheld without the GPU Direct3D pack's PanVK (installed on Steam's first start) and a rotated panel (gamescope would
+# composite every frame to turn it, which the Mali-G31 cannot do at 60 fps) always use Xorg.
 . /etc/steam-session.conf
+landscape() {
+  for m in /sys/class/drm/card*-DSI-*/modes; do
+    mode=$(head -1 "$m" 2>/dev/null); [ -n "$mode" ] || continue
+    [ "${mode%%x*}" -ge "${mode#*x}" ]; return
+  done
+  return 1
+}
 if [ "${SESSION:-xorg}" = gamescope ] && [ -x /opt/gamescope/bin/gamescope ] \
    && [ -f "$HOME/.local/share/mdeck/gpu-d3d/icd.json" ] \
-   && [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" != desktop ]; then
+   && [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" != desktop ] \
+   && [ -z "${PANEL_ROTATE:-}" ] && landscape; then
   exec /usr/local/bin/steam-session-gamescope
 fi
 exec /usr/bin/startx /usr/local/bin/steam-session-x -- :0 vt7 -keeptty -nolisten tcp -s 0 -dpms

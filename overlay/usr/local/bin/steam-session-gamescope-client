@@ -2,6 +2,7 @@
 # The client gamescope starts in steam-session-gamescope: the preflight menu, then Steam, both in gamescope's Xwayland.
 # run-steam.sh sets PanVK up again for games when GPU Direct3D is on.
 unset PAN_I_WANT_A_BROKEN_VULKAN_DRIVER VK_DRIVER_FILES
+export MDECK_GAMESCOPE=1
 /usr/local/bin/mdeck-preflight
 # Desktop mode needs Xorg: ending the session lets steam-session.service restart it, and steam-session-start then picks Xorg.
 [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" = desktop ] && exit 0
