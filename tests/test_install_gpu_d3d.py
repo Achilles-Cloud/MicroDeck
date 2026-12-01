@@ -28,14 +28,14 @@ class InstallGpuD3dTest(unittest.TestCase):
             os.chmod(path, 0o555)
         self.sarek = sarek
 
-    def pack(self, version):
-        src = os.path.join(self.root, "pack-src")
+    def pack(self, version, arches=("x32", "x64")):
+        src = os.path.join(self.root, "pack-src-%s" % version)
         os.makedirs(os.path.join(src, "gpu-d3d", "panvk"), exist_ok=True)
         with open(os.path.join(src, "gpu-d3d", "panvk", "libvulkan_panfrost.so"), "wb") as f:
             f.write(b"lib")
         with open(os.path.join(src, "gpu-d3d", "panvk", "icd.json.in"), "w") as f:
             f.write('{"library_path": "@DIR@/panvk/libvulkan_panfrost.so"}')
-        for arch in ("x32", "x64"):
+        for arch in arches:
             os.makedirs(os.path.join(src, "gpu-d3d", "sarek", arch), exist_ok=True)
             with open(os.path.join(src, "gpu-d3d", "sarek", arch, "d3d11.dll"), "wb") as f:
                 f.write(("new-%s-%s" % (version, arch)).encode())
@@ -65,6 +65,14 @@ class InstallGpuD3dTest(unittest.TestCase):
         self.assertEqual(self.dll("aarch64-windows"), b"new-1-x64")
         icd = open(os.path.join(self.dest, "icd.json")).read()
         self.assertIn(self.dest + "/panvk/libvulkan_panfrost.so", icd)
+
+    def test_an_arm64ec_build_takes_the_aarch64_slot(self):
+        conf = self.pack("2", arches=("x32", "x64", "arm64ec"))
+        result = self.run_script(conf)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.dll("i386-windows"), b"new-2-x32")
+        self.assertEqual(self.dll("x86_64-windows"), b"new-2-x64")
+        self.assertEqual(self.dll("aarch64-windows"), b"new-2-arm64ec")
 
     def test_a_second_run_does_nothing_and_a_new_version_replaces_everything(self):
         conf = self.pack("1")
