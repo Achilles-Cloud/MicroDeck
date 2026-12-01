@@ -47,8 +47,9 @@ class InstallGpuD3dTest(unittest.TestCase):
             f.write("GPU_D3D_VERSION=%s\nGPU_D3D_URL=file://%s\nGPU_D3D_SHA256=%s\n" % (version, archive.replace(os.sep, "/"), hashlib.sha256(open(archive, "rb").read()).hexdigest()))
         return conf
 
-    def run_script(self, conf, *args):
-        env = dict(os.environ, HOME=self.home, MDECK_GPU_D3D_CONF=conf, MDECK_GPU_D3D_DIR=self.dest, MDECK_COMPAT_TOOLS=self.tools)
+    def run_script(self, conf, *args, arm64ec="0"):
+        env = dict(os.environ, HOME=self.home, MDECK_GPU_D3D_CONF=conf, MDECK_GPU_D3D_DIR=self.dest, MDECK_COMPAT_TOOLS=self.tools,
+                   MDECK_D3D_ARM64EC=arm64ec)
         return subprocess.run(["bash", SCRIPT, *args], env=env, capture_output=True, text=True)
 
     def dll(self, target):
@@ -66,13 +67,22 @@ class InstallGpuD3dTest(unittest.TestCase):
         icd = open(os.path.join(self.dest, "icd.json")).read()
         self.assertIn(self.dest + "/panvk/libvulkan_panfrost.so", icd)
 
-    def test_an_arm64ec_build_takes_the_aarch64_slot(self):
+    def test_an_arm64ec_build_takes_the_aarch64_slot_when_asked(self):
         conf = self.pack("2", arches=("x32", "x64", "arm64ec"))
-        result = self.run_script(conf)
+        result = self.run_script(conf, arm64ec="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.dll("i386-windows"), b"new-2-x32")
         self.assertEqual(self.dll("x86_64-windows"), b"new-2-x64")
         self.assertEqual(self.dll("aarch64-windows"), b"new-2-arm64ec")
+
+    def test_the_x64_build_stays_the_default_and_switching_reapplies(self):
+        conf = self.pack("2", arches=("x32", "x64", "arm64ec"))
+        self.assertEqual(self.run_script(conf).returncode, 0)
+        self.assertEqual(self.dll("aarch64-windows"), b"new-2-x64")
+        self.assertEqual(self.run_script(conf, arm64ec="1").returncode, 0)
+        self.assertEqual(self.dll("aarch64-windows"), b"new-2-arm64ec")
+        self.assertEqual(self.run_script(conf).returncode, 0)
+        self.assertEqual(self.dll("aarch64-windows"), b"new-2-x64")
 
     def test_a_second_run_does_nothing_and_a_new_version_replaces_everything(self):
         conf = self.pack("1")
