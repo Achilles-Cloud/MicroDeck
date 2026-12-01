@@ -16,8 +16,9 @@ same versions:
 | libdrm, wayland, Xwayland | 2.4.134, 1.26.0, 24.1.15 | bundled by hand in `/opt/gamescope` |
 | mangoapp | AUR (`mangohud`) | Debian's mangohud lacks it; built in CI |
 
-Of the roughly 150 packages the Debian image installs, every one maps to an Arch Linux ARM package except `adbd` (the device side of
-adb, used for USB debugging) and `gtk2` (AUR, only if Steam needs it). FEX comes from Valve's Steam tool (app 3127680) through
+Of the about 70 programs and services the Debian image installs by name (checked against the Arch Linux ARM repository databases; the
+libraries come with them as dependencies), every one maps to an Arch Linux ARM package except `adbd` (the device side of adb, used
+for USB debugging) and `gtk2` (AUR, only if Steam needs it). FEX comes from Valve's Steam tool (app 3127680) through
 `mdeck-fex`, and box64 is not used, so neither depends on the distribution.
 
 DuoDeck (Producdevity) already runs gamescope, PanVK and InputPlumber on Arch Linux ARM on a Bifrost v7 handheld, with the same kind of
