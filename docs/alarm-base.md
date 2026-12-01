@@ -81,7 +81,7 @@ MicroDeck updates whole images, never with `pacman -Syu` on a handheld, so a rel
 | `adbd` 34.0.5-1 | Debian trixie's arm64 `adbd` 34.0.5-12, repackaged | its Android libraries and protobuf 32 kept private in `/usr/lib/adbd` |
 
 Our pkgrel is upstream's plus `.1`. The GPU Direct3D pack stays as it is (DXVK-Sarek and the PanVK games load); gamescope uses the
-system PanVK (`/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json`), the same Mesa 26.3.1. The kernel stays our own build
+system PanVK (`/usr/share/vulkan/icd.d/panfrost_icd.json`), the same Mesa 26.3.1. The kernel stays our own build
 (`kernel/build.sh`).
 
 ## Image build

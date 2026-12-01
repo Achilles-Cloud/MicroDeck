@@ -6,7 +6,7 @@
 which_session() {
   . /etc/steam-session.conf
   if [ "${SESSION:-gamescope}" = gamescope ] && [ -x /usr/bin/gamescope ] \
-     && [ -f /usr/share/vulkan/icd.d/panfrost_icd.aarch64.json ] \
+     && [ -f /usr/share/vulkan/icd.d/panfrost_icd.json ] \
      && [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" != desktop ]; then
     echo gamescope
   else

@@ -19,7 +19,7 @@ class SessionStartTest(unittest.TestCase):
         self.home = os.path.join(self.root, "home")
         self.conf = os.path.join(self.root, "steam-session.conf")
         self.gamescope = os.path.join(self.root, "usr", "bin", "gamescope")
-        self.icd = os.path.join(self.root, "usr", "share", "vulkan", "icd.d", "panfrost_icd.aarch64.json")
+        self.icd = os.path.join(self.root, "usr", "share", "vulkan", "icd.d", "panfrost_icd.json")
         for path in (self.gamescope, self.icd):
             os.makedirs(os.path.dirname(path))
             open(path, "w").close()
@@ -32,7 +32,7 @@ class SessionStartTest(unittest.TestCase):
 
     def which(self):
         script = (open(SCRIPT).read().replace("/etc/steam-session.conf", self.conf)
-                  .replace("/usr/bin/gamescope", self.gamescope).replace("/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json", self.icd))
+                  .replace("/usr/bin/gamescope", self.gamescope).replace("/usr/share/vulkan/icd.d/panfrost_icd.json", self.icd))
         copy = os.path.join(self.root, "steam-session-start")
         with open(copy, "w") as f:
             f.write(script)
