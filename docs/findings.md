@@ -777,3 +777,36 @@ took focus; the software runs patched `run-steam.sh` to keep `-cef-disable-gpu -
 The web helper's own memory drops on the GPU because its layers move into panfrost buffers, which `MemAvailable` still counts: the
 GPU costs about 20 MB at home and 30 MB in game, and navigates about 15 % faster. It stays, since only GPU compositing gives Steam's
 overlays their transparency.
+
+### Where a game's memory goes, and LIMBO (2026-12-02)
+`/sys/kernel/debug/dri/<panfrost>/gems` lists every GPU buffer with its owner, resident size and a label that names the texture's
+format and extent. Owner names can hold spaces (`LIMBO game`), so a script must read size and resident size as the two fields before
+the file-offset column. Counting columns from the left reads the size as residency for those owners, and that made LIMBO's 128 MB
+tiler heap look fully resident. It is not: every process's tiler heap holds 0-4 MB.
+
+LIMBO at its first level, physical memory (975 MB):
+
+| | MB |
+| --- | --- |
+| GPU buffers (unevictable): LIMBO 194, Steam's web helper 47, gamescope 19, Xwayland 14, mangoapp 9 | 281 |
+| zram's own memory (868 MB swapped, mostly Steam's web helpers, at 4.7:1 before recompression) | 190 |
+| anonymous memory in RAM (LIMBO 84) | 191 |
+| file cache | 108 |
+| slab, page tables, vmalloc | about 110 |
+
+LIMBO's GPU memory is uncompressed `GL_LUMINANCE8_ALPHA8` textures with full mip chains: one 4096x4096 (43 MB), one 4096x1024, and
+about 150 smaller ones. The game asks for that format itself (disassembly of its upload: RGBA8, RGB8, LA8, RGB10_A2, R8 and RG8, no
+compressed formats). Before uploading, it creates a 4096x4096 `GL_PROXY_TEXTURE_2D` to see whether such a texture is possible.
+
+- Mesa's `limit_max_texture_size=2048` (`/usr/share/drirc.d/90-mdeck.conf`, which matches the guest's executable name under FEX) makes
+  that probe fail, and LIMBO loads 2048 textures instead: 138 MB of GPU memory instead of 194.
+- The MGLRU thrash guard at `min_ttl_ms=1000` still killed it from kswapd during the level load with about 95 MB available. At 500 ms
+  it played on in all three runs, the longest 150 s past the load. Memory stalls (`/proc/pressure/memory` full avg10) stayed at
+  0.3-8 %, with stretches of 10-20 % while loading and once for half a minute later.
+- Without the texture limit and with the guard off, it survived but thrashed: 14-28 % full stall for over a minute.
+- `mdeck-memhog` (at oom_score_adj 300; Steam starts games at 900) is ended in 8-10 s at 500 ms and 7-9 s at 1000 ms. sshd's banner was never more
+  than 1.1 s late at either. At 300 ms it took 11-12 s and the banner was up to 10 s late.
+- Castle Crashers is still killed at 500 ms, about 15 s after it appears (300 MB unevictable, 260 MB of zram). A Mesa GL option does
+  not reach its Direct3D path (DXVK on PanVK).
+- Not the cause: the Mali-G31 decodes BC1-BC7, ETC2 and ASTC itself. Panfrost lacks only LATC, which Mesa then decompresses to
+  L8/L8A8, but no game here uses LATC.
