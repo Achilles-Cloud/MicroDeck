@@ -27,11 +27,12 @@ Both are named `rg40xx` (hostname, Steam client), so tools that look for "the de
 - RG40XX-H: may run standalone from the card in slot 1 (no muOS, no FEL; reach it by SSH over Wi-Fi). Then only the updater, SSH and adb
   (when plugged in) reach it, and a reset reboots the same OS.
 - Releases carry one image per chip: `microdeck-h700-ddr4.img.xz` and `microdeck-h700-ddr3.img.xz`, which differ only in U-Boot, and
-  `microdeck-rk3566.img.xz` (the RG ARC-S; the ARC-D is not supported yet: the H700 DDR4 image with ROCKNIX's RK3566 boot loader, kernel, device trees and
-  modules, `tools/build-image-rk3566.sh`). On the H700 the model is `model.txt` on the boot partition, read by U-Boot (`uboot/card.config`)
-  and kept by updates; the RK3566 image names the RG ARC-S device tree in its extlinux.conf (ROCKNIX's U-Boot does not detect the
-  ARC). `mdeck-update` downloads the image of its chip, the DDR4 one on
-  every H700.
+  `microdeck-rk3566.img.xz` (the H700 DDR4 image with ROCKNIX's RK3566 boot loader, kernel, device trees and modules,
+  `tools/build-image-rk3566.sh`). On the H700 the model is `model.txt` on the boot partition, read by U-Boot (`uboot/card.config`) and kept
+  by updates; on the RK3566 ROCKNIX's U-Boot detects the handheld and picks its device tree from the flat `device_trees/` folder (it took
+  an RG ARC-S for an ARC-D, whose tree only adds the eMMC). `mdeck-update` downloads the image of its chip, the DDR4 one on every H700.
+- RK3566: ROCKNIX's modules include ARM's `mali_kbase` beside `panfrost`; `/etc/modprobe.d/mdeck-panfrost.conf` blocks it, or gamescope
+  finds no Vulkan device and the session restarts in a loop.
 - After a hard reset Steam shows "Verifying installation..." for a few minutes; the UI is not up until it finishes.
 - Install a game or tool without touching the pad: `SteamClient.URL.ExecuteSteamURL('steam://install/<appid>')` through `mdeck eval`, then click
   the dialog's Install button through DevTools (a SteamOS compatibility note comes first for tools). Steam must be online for that.

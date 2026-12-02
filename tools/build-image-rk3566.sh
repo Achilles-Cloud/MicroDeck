@@ -1,9 +1,9 @@
 #!/bin/bash
-# MicroDeck for the Anbernic RG ARC-S (RK3566), made from a finished H700 image: the root filesystem is the
-# same, the RK3566 parts come from a ROCKNIX RK3566 image:
-#   - its boot loader (idbloader at sector 64, U-Boot at 8 MiB),
-#   - its kernel and device trees on the boot partition; extlinux.conf names the RG ARC-S's (ROCKNIX's U-Boot does not detect the ARC and
-#     falls back to the RG353P's, which leaves the panel black; the ARC-D is not supported yet),
+# MicroDeck for RK3566 handhelds, made from a finished H700 image: the root filesystem is the same, the RK3566 parts come from a ROCKNIX
+# RK3566 image:
+#   - its boot loader (idbloader at sector 64, U-Boot at 8 MiB), which detects the handheld and names its device tree,
+#   - its kernel and device trees on the boot partition, laid out as ROCKNIX does (flat under FDTDIR: U-Boot asks for a bare file name,
+#     and falls back to its built-in rockchip/rk3566-anbernic-rg353p.dtb, a black panel on the RG ARC, when that is missing),
 #   - its kernel modules and firmware in the root.
 #   tools/build-image-rk3566.sh     after tools/build-image.sh, tools/fetch-rocknix-rk3566.sh and kernel/build-rk3566-modules.sh;
 #                                   writes out/microdeck-rk3566.img
@@ -40,8 +40,8 @@ mdeltree -i /tmp/p1.img ::/dtbs ::/extlinux 2>/dev/null || true
 mdel -i /tmp/p1.img ::/KERNEL ::/model.txt 2>/dev/null || true
 mmd -i /tmp/p1.img ::/extlinux
 mcopy -i /tmp/p1.img /tmp/rk/KERNEL ::/KERNEL
-mmd -i /tmp/p1.img ::/device_trees ::/device_trees/rockchip
-mcopy -i /tmp/p1.img /tmp/rk/device_trees/*.dtb ::/device_trees/rockchip/
+mmd -i /tmp/p1.img ::/device_trees
+mcopy -i /tmp/p1.img /tmp/rk/device_trees/*.dtb ::/device_trees/
 # ROCKNIX's RK3566 kernel unpacks no gzip initramfs (it took the file for an old-style initrd): ship it uncompressed
 mcopy -i /tmp/p1.img ::/initrd.cpio.gz /tmp/initrd.cpio.gz && gzip -dc /tmp/initrd.cpio.gz > /tmp/initrd.cpio
 mdel -i /tmp/p1.img ::/initrd.cpio.gz && mcopy -i /tmp/p1.img /tmp/initrd.cpio ::/initrd.cpio
@@ -51,8 +51,8 @@ DEFAULT microdeck
 LABEL microdeck
   LINUX /KERNEL
   INITRD /initrd.cpio
-  FDT /device_trees/rockchip/rk3566-anbernic-rg-arc-s.dtb
-  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=microdeck-rg-arc
+  FDTDIR /device_trees
+  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=microdeck-rk3566
 EOF
 mcopy -i /tmp/p1.img /tmp/extlinux.conf ::/extlinux/extlinux.conf
 mdir -i /tmp/p1.img ::/
