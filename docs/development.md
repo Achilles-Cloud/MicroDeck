@@ -41,10 +41,13 @@ Needs Docker (with arm64 emulation) and bash. Run from the repository root.
 
 ```
 tools/fetch-rocknix.sh        # ROCKNIX H700 release: kernel, DTBs, modules, firmware -> cache/
-uboot/build.sh card-ddr4      # U-Boot for booting from slot 1 -> out/uboot/card-ddr4.bin (card-ddr3 for DDR3 units)
+uboot/build.sh card-ddr4 && uboot/build.sh card-ddr3   # U-Boot for booting from slot 1 -> out/uboot/card-ddr4.bin, card-ddr3.bin
 tools/test-bootcmd.sh         # its boot command in U-Boot's sandbox, against model.txt cases
 tools/build-rootfs.sh         # Arch Linux ARM userspace from the pinned snapshot -> out/rootfs.tar
-tools/build-image.sh          # -> out/microdeck-ddr4.img (RAM=ddr3 for out/microdeck-ddr3.img)
+tools/build-image.sh          # -> out/microdeck-h700-ddr4.img and out/microdeck-h700-ddr3.img (only U-Boot differs)
+tools/fetch-rocknix-rk3566.sh # pinned ROCKNIX RK3566 release and its kernel configuration -> cache/rk3566/
+kernel/build-rk3566-modules.sh   # USB/IP and hid-steam for ROCKNIX's RK3566 kernel -> out/rk3566-modules/ (Linux, arm64 or cross)
+tools/build-image-rk3566.sh   # the H700 DDR4 image with the RK3566 boot chain -> out/microdeck-rk3566.img
 ```
 
 Before `build-rootfs.sh`, put your own `secrets/authorized_keys` (SSH public key) and Wi-Fi profiles in
@@ -82,7 +85,7 @@ The development setup keeps muOS in slot 1 as a known-good recovery system and t
 - `tools/rescue.sh` finds the device in any state and gets a shell back; `tools/dev.sh` runs commands and
   takes screenshots over adb or SSH; `tools/push-live.sh` applies the overlay to the running device.
 - `tools/backup-steam.sh` / `tools/restore-steam.sh` keep the Steam tree (games, Proton, login) across
-  reflashes; `tools/cycle.sh` chains build, flash, restore and test; `tools/reflash-slot2.sh` writes `out/microdeck-ddr4.img` to the slot-2 card and boots it.
+  reflashes; `tools/cycle.sh` chains build, flash, restore and test; `tools/reflash-slot2.sh` writes `out/microdeck-h700-ddr4.img` to the slot-2 card and boots it.
 - A handheld running MicroDeck from slot 1 alone: `tools/slot1.sh` (the mainline kernel cannot reboot into FEL). `fel-mode on` breaks the
   card's boot header so the boot ROM waits in FEL at every power-on; `boot <u-boot.bin>` then loads a U-Boot into RAM that boots the
   card, so a new U-Boot is tried without writing it, and `write-uboot` / `fel-mode off` make it permanent from the running OS.

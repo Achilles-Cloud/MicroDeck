@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rewrites the slot-2 card (the OS under test) from out/microdeck-ddr4.img without touching the device:
+# Rewrites the slot-2 card (the OS under test) from out/microdeck-h700-ddr4.img without touching the device:
 # boots muOS (slot 1, recovery), copies the gzipped image over adb, writes it to /dev/mmcblk1, then
 # FEL-boots the new system. The card's first boot grows the root partition. Games, Proton and the Steam
 # login are not in a lean image: tools/restore-steam.sh puts cache/steam-backup.tar back afterwards.

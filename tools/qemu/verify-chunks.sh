@@ -2,7 +2,7 @@
 # Proves that installing only the used chunks (mdeck-used-chunks) gives a correct root: take the root partition of an image, write just
 # its used chunks onto a target full of random bytes (the worst case for stale data), then require a clean e2fsck and an identical
 # file tree (`diff -r` of both mounted read-only).
-#   tools/qemu/verify-chunks.sh <microdeck-ddr4.img.xz>
+#   tools/qemu/verify-chunks.sh <microdeck-h700-ddr4.img.xz>
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 img=${1:?usage: tools/qemu/verify-chunks.sh image.img.xz}
