@@ -8,18 +8,18 @@ cd "$(dirname "$0")/../.."
 fail() { echo "FAIL $*"; exit 1; }
 gcc -O2 -Wall -o /tmp/mdeck-focus rootfs/src/mdeck-focus.c -lX11 -lXRes
 gcc -O2 -Wall -o /tmp/mdeck-scale rootfs/src/mdeck-scale.c -lX11 -lXcomposite -lXdamage -lXfixes -lGL
-gcc -O2 -Wall -o /tmp/mdeck-menu rootfs/src/mdeck-menu.c -lX11 $(pkg-config --cflags --libs xft)
+gcc -O2 -Wall -o /tmp/mdeck-menu rootfs/src/mdeck-menu.c $(pkg-config --cflags --libs libdrm freetype2 fontconfig)
 Xvfb :99 -screen 0 640x480x24 >/dev/null 2>&1 &
 sleep 2
 # the preflight menu picks its default item when the countdown ends (no pad here, so nothing stops it)
 tab=$(printf '\t')
-[ "$(printf 'a%sOne\nb%sTwo\n' "$tab" "$tab" | DISPLAY=:99 timeout 10 /tmp/mdeck-menu -s 1 -d 1)" = b ] || fail "mdeck-menu did not pick the default item when the countdown ended"
+[ "$(printf 'a%sOne\nb%sTwo\n' "$tab" "$tab" | MDECK_MENU_OUT=/tmp/menu.ppm timeout 10 /tmp/mdeck-menu -s 1 -d 1)" = b ] || fail "mdeck-menu did not pick the default item when the countdown ended"
 # a list longer than the screen: up from the first item wraps to the last one, which scrolls into view
 long=$(for i in $(seq 0 29); do printf 'i%s%sItem %s\n' "$i" "$tab" "$i"; done)
-[ "$(echo "$long" | DISPLAY=:99 MDECK_MENU_KEYS="up a" timeout 10 /tmp/mdeck-menu)" = i29 ] || fail "mdeck-menu did not wrap to the last of 30 items"
-[ "$(echo "$long" | DISPLAY=:99 MDECK_MENU_KEYS="b" timeout 10 /tmp/mdeck-menu)" = back ] || fail "mdeck-menu B did not answer back"
+[ "$(echo "$long" | MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="up a" timeout 10 /tmp/mdeck-menu)" = i29 ] || fail "mdeck-menu did not wrap to the last of 30 items"
+[ "$(echo "$long" | MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="b" timeout 10 /tmp/mdeck-menu)" = back ] || fail "mdeck-menu B did not answer back"
 # the on-screen keyboard starts on q: q, w, capitals, W; Y types a space, B deletes it, L1 opens the symbols (")" where w was)
-kb() { DISPLAY=:99 MDECK_MENU_KEYS="$1" timeout 10 /tmp/mdeck-menu -k -t Test "${@:2}" </dev/null; }
+kb() { MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="$1" timeout 10 /tmp/mdeck-menu -k -t Test "${@:2}" </dev/null; }
 [ "$(kb "a right a x a y b lb a start")" = "qwW)" ] || fail "keyboard typed '$(kb "a right a x a y b lb a start")', want qwW)"
 # down three rows from q reaches the bottom row; two to the right is Space
 [ "$(kb "down down down right right a a start")" = "  " ] || fail "keyboard bottom row navigation"

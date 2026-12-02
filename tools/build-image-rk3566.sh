@@ -52,7 +52,7 @@ LABEL microdeck
   LINUX /KERNEL
   INITRD /initrd.cpio
   FDTDIR /device_trees
-  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic loglevel=4 fsck.repair=yes systemd.hostname=microdeck-rg-arc
+  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=microdeck-rg-arc
 EOF
 mcopy -i /tmp/p1.img /tmp/extlinux.conf ::/extlinux/extlinux.conf
 mdir -i /tmp/p1.img ::/

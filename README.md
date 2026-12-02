@@ -72,7 +72,8 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - **Games fill the screen.** A game window that does not match the panel (a Windows game's small windowed mode, an old game with a big window) is
   scaled to fit by the display hardware (by the GPU in the Xorg session), with Steam's menu on top. Steam's own UI runs without its blur effects, which a handheld this size cannot draw
   quickly (`UI_BLUR=1` in `/etc/steam-session.conf` brings them back).
-- **Boot menu:** every boot starts with a short menu on the panel (a 10 second countdown, then Steam starts by itself). Press any button to stay
+- **Boot menu:** every boot starts with a short menu on the panel, about 10 s after power-on and before Steam or anything heavy loads (a 10 second
+  countdown, then Steam starts by itself). Press any button to stay
   in it: Steam or desktop mode, Wi-Fi (scan and join, with an on-screen keyboard: A types, B deletes, Y space, X capitals, L1/R1 symbols,
   Start done), gamescope or Xorg, sleep, GPU Direct3D and its ARM64EC build, USB debugging, SSH, network info, update check, restart and power off,
   all with the d-pad and A. Until Steam is
