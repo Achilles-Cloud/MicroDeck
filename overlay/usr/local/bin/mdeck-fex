@@ -13,6 +13,7 @@ import gzip
 import json
 import os
 import re
+import subprocess
 import sys
 
 HOME = os.environ.get("HOME") or "/home/steam"
@@ -205,6 +206,17 @@ def guest_environment(fex, env):
     env["FEX_THUNKHOSTLIBS"] = fex["host_thunks"]
     env["FEX_THUNKGUESTLIBS"] = fex["guest_thunks"]
     env["FEX_THUNKCONFIG"] = os.path.join(STATE, "ThunksConfig.json")
+    # the game's FEX preset, else the global one (mdeck-fex-profile), as FEX_* variables (FEX applies those; Valve's build ignored a
+    # FEX_APP_CONFIG file here); a variable set by hand (launch options, GAME_ENV) wins
+    app = next((env[k] for k in ("SteamAppId", "STEAM_COMPAT_APP_ID") if env.get(k, "0").isdigit() and env.get(k, "0") != "0"), None)
+    if app:
+        r = subprocess.run(["/usr/local/bin/mdeck-fex-profile", "path", app], capture_output=True, text=True)
+        try:
+            with open(r.stdout.strip()) as f:
+                for key, value in json.load(f)["Config"].items():
+                    env.setdefault("FEX_" + key.upper(), value)
+        except (OSError, ValueError, KeyError):
+            pass
     env.setdefault("FEX_SILENTLOG", "1")
     env.setdefault("FEX_OUTPUTLOG", "stderr")
     # the arm64 client's runtime and overlay are not for an x86 guest

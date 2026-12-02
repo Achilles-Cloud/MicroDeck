@@ -1,0 +1,102 @@
+#!/bin/bash
+# The FEX overlay over Steam: Select + Start opens a list of FEX presets (mdeck-fex-profile) for the game whose page Steam shows, or the
+# running game, drawn as a gamescope external overlay (mdeck-menu, MDECK_MENU_OVERLAY). steam-session-gamescope-client runs it for the
+# session's life. InputPlumber watches for the combo itself (intercept mode Pass), then sends every press over D-Bus instead of to
+# Steam (intercept mode Always), so Steam does not move underneath; closing the menu hands the pad back. Idle, this is a dbus-monitor
+# waiting for a signal. The pad is never left with it: leaving, a dead menu and a restarted InputPlumber all put Pass back.
+O=org.shadowblip.InputPlumber
+I=org.shadowblip.Input.CompositeDevice
+MENU=${MDECK_MENU_BIN:-mdeck-menu}
+STORE=${MDECK_FEX_STORE:-$HOME/.config/mdeck/fex}
+RUN=${XDG_RUNTIME_DIR:-/tmp}
+
+device() {  # the composite device's object path (CompositeDevice0 unless InputPlumber renumbered it)
+  busctl tree --list $O 2>/dev/null | grep -m1 '/CompositeDevice[0-9]*$'
+}
+
+mode() {  # mode N: 0 none, 1 watch for the combo, 2 every press to D-Bus
+  local dev; dev=$(device) || return
+  [ -n "$dev" ] && busctl set-property $O "$dev" $I InterceptMode u "$1" 2>/dev/null
+}
+
+arm() {  # watch for the combo again; presses go to Steam until it comes
+  local dev; dev=$(device)
+  [ -n "$dev" ] || return
+  busctl call $O "$dev" $I SetInterceptActivation ass 2 Gamepad:Button:Select Gamepad:Button:Start Gamepad:Button:QuickAccess2 2>/dev/null
+  mode 1
+}
+
+# Each Steam query costs about a second on this CPU, so the menu asks Steam once and reads the stored choice itself; the preset list
+# is read once, here.
+presets=$(mdeck-fex-profile list)
+
+target() {  # "APPID|name": the game whose page Steam shows, else the running game, else nothing
+  mdeck eval '(() => { const p = location.pathname, i = p.indexOf("/library/app/");
+    const id = i >= 0 ? parseInt(p.slice(i + 13)) : (window.SteamUIStore?.MainRunningAppID || 0);
+    return id ? id + "|" + (appStore.GetAppOverviewByAppID(id)?.display_name || "") : ""; })()' 2>/dev/null | tail -1 | tr -d '"'
+}
+
+show() {  # show APPID NAME: the presets for that game, over Steam; prints the chosen id
+  local app=$1 name=$2 cur global label items msg first
+  cur=$(cat "$STORE/$app.preset" 2>/dev/null); cur=${cur:-global}
+  global=$(cat "$STORE/global.preset" 2>/dev/null); global=${global:-default}
+  label=$(awk -F'\t' -v p="$global" '$1 == p {print $2}' <<<"$presets")
+  items="global"$'\t'"Use the global setting ($label)"$'\n'$presets$'\n'
+  msg=$(mktemp -p "$RUN" mdeck-fex.XXXXXX)
+  printf '%s\nApplies the next time the game starts.\n' "${name:-App $app}" >"$msg"
+  first=$(printf '%s' "$items" | awk -F'\t' -v c="$cur" '$1 == c {print NR - 1}')
+  printf '%s' "$items" | MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE="$pipe" $MENU -t "FEX for this game" -m "$msg" -i "${first:-0}"
+  rm -f "$msg"
+}
+
+open_menu() {  # the combo switched InputPlumber to sending everything here: a menu for the game on screen, then Pass again
+  local found app
+  found=$(target); app=${found%%|*}
+  if [ -z "$app" ] || [ "$app" = NaN ]; then
+    printf "Open a game's page in Steam first.\n" >"$RUN/mdeck-fex-hint"
+    printf 'back\tBack\n' | MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE="$pipe" $MENU -t "FEX" -m "$RUN/mdeck-fex-hint" >/dev/null
+  else
+    choice=$(show "$app" "${found#*|}")
+    [ -n "$choice" ] && [ "$choice" != back ] && mdeck-fex-profile set "$app" "$choice"
+  fi
+  arm
+}
+
+pipe=$RUN/mdeck-fex-keys
+rm -f "$pipe" && mkfifo "$pipe" || exit 1
+exec 3<>"$pipe"   # held open both ways, so the menu never sees the end of it between presses
+# Leaving hands the pad back and ends the rest of this process group (the session starts it as one): the D-Bus reader and an open menu.
+# The menu also cancels by itself when the key pipe's writers are gone. The reader runs in the background and this shell waits for
+# it, because bash holds a trap until a foreground command ends, and the reader never does.
+trap '[ "$BASHPID" = "$$" ] && { mode 0; rm -f "$pipe"; trap - TERM; kill -- -$$ 2>/dev/null; }' EXIT
+trap 'exit 0' TERM INT HUP
+
+arm
+menu=
+# InputEvent: a press while intercepting; NameOwnerChanged of InputPlumber: it restarted and forgot the combo
+dbus-monitor --system "type=signal,interface=org.shadowblip.Input.DBusDevice,member=InputEvent" \
+  "type=signal,sender=org.freedesktop.DBus,member=NameOwnerChanged,arg0=$O" 2>/dev/null |
+  while read -r kind rest; do
+    # parsed here line by line: awk may hold its input in blocks (mawk does) and deliver presses late
+    case $kind in
+      signal)
+        # InputPlumber came back: arm it again once its composite device is there (it takes a moment to find the pad)
+        case $rest in *member=NameOwnerChanged*)
+          ( for i in $(seq 1 15); do sleep 1; [ -n "$(device)" ] && { arm; break; }; done ) & ;;
+        esac
+        event=; continue ;;
+      string) event=${rest//\"/}; continue ;;
+      double) value=${rest%%.*} ;;
+      *) continue ;;
+    esac
+    [ -n "$event" ] && [ "$value" = 1 ] || continue
+    if [ -z "$menu" ] || ! kill -0 "$menu" 2>/dev/null; then
+      open_menu 3>&- & menu=$!
+      continue
+    fi
+    case $event in
+      ui_up) echo up ;; ui_down) echo down ;; ui_left) echo left ;; ui_right) echo right ;;
+      ui_accept) echo a ;; ui_back|ui_guide) echo b ;; ui_option) echo start ;; ui_select) echo select ;;
+    esac >&3
+  done &
+wait $!

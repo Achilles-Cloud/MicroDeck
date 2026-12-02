@@ -25,5 +25,8 @@ if [ "$(cat /home/steam/.config/mdeck/session 2>/dev/null)" = desktop ]; then
   systemctl stop inputplumber.service
 else
   systemctl start inputplumber.service
+  # a FEX overlay (mdeck-fex-overlay) killed with the last session may have left every press going to D-Bus, none to Steam
+  busctl set-property org.shadowblip.InputPlumber /org/shadowblip/InputPlumber/CompositeDevice0 org.shadowblip.Input.CompositeDevice \
+    InterceptMode u 0 2>/dev/null
 fi
 true

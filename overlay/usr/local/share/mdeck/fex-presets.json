@@ -1,0 +1,18 @@
+{
+  "default": {"label": "FEX default", "config": {}},
+  "stability": {"label": "Stability", "config": {
+    "TSOEnabled": "1", "VectorTSOEnabled": "1", "MemcpySetTSOEnabled": "1", "HalfBarrierTSOEnabled": "1",
+    "X87ReducedPrecision": "0", "Multiblock": "0"}},
+  "compatibility": {"label": "Compatibility", "config": {
+    "TSOEnabled": "1", "VectorTSOEnabled": "1", "MemcpySetTSOEnabled": "1", "HalfBarrierTSOEnabled": "1",
+    "X87ReducedPrecision": "0", "Multiblock": "1"}},
+  "balanced": {"label": "Balanced", "config": {
+    "TSOEnabled": "1", "VectorTSOEnabled": "0", "MemcpySetTSOEnabled": "0", "HalfBarrierTSOEnabled": "1",
+    "X87ReducedPrecision": "1", "Multiblock": "1"}},
+  "performance": {"label": "Performance", "config": {
+    "TSOEnabled": "0", "VectorTSOEnabled": "0", "MemcpySetTSOEnabled": "0", "HalfBarrierTSOEnabled": "0",
+    "X87ReducedPrecision": "1", "Multiblock": "1"}},
+  "extreme": {"label": "Extreme", "config": {
+    "TSOEnabled": "0", "VectorTSOEnabled": "0", "MemcpySetTSOEnabled": "0", "HalfBarrierTSOEnabled": "0",
+    "X87ReducedPrecision": "1", "Multiblock": "1", "SMCChecks": "0"}}
+}

@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+"""FEX settings presets, for all games and per game (/usr/local/share/mdeck/fex-presets.json).
+
+  mdeck-fex-profile list                    preset ids and labels, one "id<TAB>label" per line
+  mdeck-fex-profile get [APPID]             the preset in use: the game's own, else the global one ("default" when none is set)
+  mdeck-fex-profile set global PRESET       the preset for every game without one of its own
+  mdeck-fex-profile set APPID PRESET        a game's own preset; PRESET "global" drops it
+  mdeck-fex-profile next global             the global preset after the current one (the boot menu cycles with it)
+  mdeck-fex-profile path APPID              the settings file a launch of the game uses, or nothing for FEX defaults
+
+A choice is stored as the preset's FEX settings (<id>.json, {"Config": {...}}) next to its id (<id>.preset), in ~steam/.config/mdeck/fex,
+where Proton's container sees it too. mdeck-fex and the patched Proton turn the settings into FEX_* variables at the game's next launch.
+"""
+import json
+import os
+import pwd
+import sys
+
+PRESETS = os.environ.get("MDECK_FEX_PRESETS", "/usr/local/share/mdeck/fex-presets.json")
+
+
+def steam_home():
+    if os.environ.get("MDECK_STEAM_HOME"):
+        return os.environ["MDECK_STEAM_HOME"]
+    try:
+        return pwd.getpwnam("steam").pw_dir
+    except KeyError:
+        return os.path.expanduser("~")
+
+
+DIR = os.path.join(steam_home(), ".config", "mdeck", "fex")
+
+
+def presets():
+    with open(PRESETS) as f:
+        return json.load(f)
+
+
+def stored(key):
+    try:
+        with open(os.path.join(DIR, key + ".preset")) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def current(app=None):
+    return (app and stored(app)) or stored("global") or "default"
+
+
+def store(key, preset):
+    os.makedirs(DIR, exist_ok=True)
+    for ext in (".preset", ".json"):
+        try:
+            os.remove(os.path.join(DIR, key + ext))
+        except FileNotFoundError:
+            pass
+    if preset is None:
+        return
+    with open(os.path.join(DIR, key + ".json"), "w") as f:
+        json.dump({"Config": presets()[preset]["config"]}, f, indent=2)
+    with open(os.path.join(DIR, key + ".preset"), "w") as f:
+        f.write(preset + "\n")
+    if os.geteuid() == 0:   # written by the boot menu as root: the steam user's tools read and rewrite them
+        st = os.stat(steam_home())
+        for path in (DIR, os.path.dirname(DIR), os.path.join(DIR, key + ".json"), os.path.join(DIR, key + ".preset")):
+            os.chown(path, st.st_uid, st.st_gid)
+
+
+def config_path(app):
+    for key in (app, "global"):
+        if key and stored(key):
+            return os.path.join(DIR, key + ".json")
+    return None
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == "list":
+        for pid, p in presets().items():
+            print("%s\t%s" % (pid, p["label"]))
+    elif len(argv) >= 2 and argv[1] == "get":
+        print(current(argv[2] if len(argv) > 2 else None))
+    elif len(argv) == 4 and argv[1] == "set":
+        key, preset = argv[2], argv[3]
+        if preset == "global" and key != "global":
+            store(key, None)
+        elif preset in presets():
+            store(key, None if key == "global" and preset == "default" else preset)
+        else:
+            sys.exit("mdeck-fex-profile: no preset %s" % preset)
+    elif len(argv) == 3 and argv[1] == "next" and argv[2] == "global":
+        ids = list(presets())
+        nxt = ids[(ids.index(current()) + 1) % len(ids)] if current() in ids else ids[0]
+        store("global", None if nxt == "default" else nxt)
+        print(nxt)
+    elif len(argv) == 3 and argv[1] == "path":
+        path = config_path(argv[2])
+        if path:
+            print(path)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)
