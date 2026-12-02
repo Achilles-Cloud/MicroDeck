@@ -1,0 +1,5 @@
+# Games on the old joystick interface read /dev/input/js0 alone (Hotline Miami's engine opens js<joystick=N>, N = 0 by default). The built-in
+# pad's js0 never moves in gaming mode, where InputPlumber holds the pad exclusively, and desktop mode reads its event node, so js0 goes to the
+# first pad Steam makes for a game instead.
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", ATTRS{name}=="H700 Gamepad", RUN+="/bin/sh -c '[ -c /dev/input/%k ] && rm -f /dev/input/%k'"
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", ATTRS{name}=="Microsoft X-Box 360 pad 0", SYMLINK+="input/js0"
