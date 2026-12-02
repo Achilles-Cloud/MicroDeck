@@ -1,7 +1,7 @@
 # MicroDeck on Arch Linux ARM
 
 Moving MicroDeck's root filesystem from Debian trixie to Arch Linux ARM (aarch64), as close to SteamOS as the hardware allows, with every
-package pinned per release. Status: implemented on the `alarm-base` branch, under test on the RG40XX-H, 2026-12-01.
+package pinned per release. Status: the base from 2026-12-02, tested on the RG40XX-H (below).
 
 ## Why
 
@@ -181,6 +181,6 @@ opened the Steam menu before that point.
 
 ## Switching
 
-On its own branch until parity on the RG40XX-H: `tools/smoke.sh`, `mdeck-gametest 8400` and `219150`, `tools/sessbench.sh` against
-the Debian image, Quick Access over a game (`tools/drmgrab.c`), the preflight menu, sleep, Wi-Fi, updates. Then a release that
-installs it through the normal updater.
+Arch Linux ARM is MicroDeck's only base from 2026-12-02; the Debian image is no longer built and has no migration path of its own
+beyond the updater's full-root install. Checked on the RG40XX-H before the switch: `tools/smoke.sh`, `mdeck-gametest 8400` and
+`219150`, `tools/sessbench.sh` against the Debian image, Quick Access over a game (`tools/drmgrab.c`), the volume across restarts.
