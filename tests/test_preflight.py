@@ -20,7 +20,6 @@ class PreflightTest(unittest.TestCase):
         os.makedirs(self.bin)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
-        self.flag = os.path.join(self.root, "done")
         self.conf = os.path.join(self.root, "steam-session.conf")
         with open(self.conf, "w") as f:
             f.write("STEAMOS=1\nGPU_D3D=1\n")
@@ -59,10 +58,9 @@ class PreflightTest(unittest.TestCase):
         with open(self.conf, "a") as f:
             f.write(conf_extra)
         self.write("mountpoint", "#!/bin/sh\n[ -e " + os.path.join(self.root, "no-data") + " ] && exit 1\nexit 0\n")
-        environ = dict(os.environ, HOME=self.home, PATH=self.bin + ":" + os.environ["PATH"], MDECK_PREFLIGHT_FLAG=self.flag, MDECK_CONF=self.conf)
+        environ = dict(os.environ, MDECK_STEAM_HOME=self.home, PATH=self.bin + ":" + os.environ["PATH"], MDECK_CONF=self.conf)
         environ.update(env)
-        # the script sources /etc/steam-session.conf for PREFLIGHT*: point it at the test conf through a sed on a copy
-        script = open(SCRIPT).read().replace(". /etc/steam-session.conf", ". " + self.conf).replace("/usr/local/sbin/mdeck-sleep", "mdeck-sleep").replace("/usr/local/sbin/mdeck-wifi-join", "mdeck-wifi-join")
+        script = open(SCRIPT).read().replace("/usr/local/sbin/mdeck-sleep", "mdeck-sleep").replace("/usr/local/sbin/mdeck-wifi-join", "mdeck-wifi-join")
         copy = os.path.join(self.root, "mdeck-preflight")
         with open(copy, "w") as f:
             f.write(script)
@@ -71,22 +69,15 @@ class PreflightTest(unittest.TestCase):
     def conf_text(self):
         return open(self.conf).read()
 
-    def test_choosing_steam_ends_the_menu_and_marks_the_boot_as_done(self):
+    def test_choosing_steam_ends_the_menu(self):
         result = self.run_preflight(["steam"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(os.path.exists(self.flag))
-        self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "mdeck", "session")))
-
-    def test_a_restart_of_the_session_skips_the_menu(self):
-        open(self.flag, "w").close()
-        result = self.run_preflight(["desktop"])
-        self.assertEqual(result.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "mdeck", "session")))
 
     def test_preflight_off_skips_the_menu(self):
         result = self.run_preflight(["desktop"], conf_extra="PREFLIGHT=0\n")
         self.assertEqual(result.returncode, 0)
-        self.assertFalse(os.path.exists(self.flag))
+        self.assertFalse(os.path.exists(self.calls + ".menu"))
 
     def test_desktop_mode_is_written_for_the_session_script(self):
         self.run_preflight(["desktop"])
@@ -105,7 +96,7 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("D3D_ARM64EC=1", text)
         menus = open(self.calls + ".menu").read().splitlines()
         self.assertEqual(len(menus), 3)
-        self.run_preflight(["session", "steam"], MDECK_PREFLIGHT_FLAG=os.path.join(self.root, "done2"))
+        self.run_preflight(["session", "steam"])
         self.assertIn("SESSION=gamescope", self.conf_text())
         self.assertNotIn("SESSION=xorg", self.conf_text())
 

@@ -77,7 +77,7 @@ LABEL steamos
   LINUX /KERNEL
   INITRD /initrd.cpio.gz
   FDT /$2/sun50i-h700-anbernic-$1.dtb
-  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS0,115200 console=tty0 panic=10 oops=panic softlockup_panic=1 loglevel=4 fsck.repair=yes systemd.hostname=$(host $1)
+  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS0,115200 console=tty0 panic=10 oops=panic softlockup_panic=1 quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=$(host $1)
 EOF
 }
 for m in $models; do

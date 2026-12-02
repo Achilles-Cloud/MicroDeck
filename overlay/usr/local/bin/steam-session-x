@@ -1,19 +1,13 @@
 #!/bin/bash
 # X session client, run by startx as the steam user: window manager, then Steam.
-# Once per boot, before anything else: the preflight menu (pad-driven, counts down into Steam; it can also pick desktop mode or change a few switches).
-# The panel is rotated first so the menu is the right way up on the RG28XX.
+# The panel is rotated first, for the RG28XX.
 /usr/local/bin/mdeck-rotate
-/usr/local/bin/mdeck-preflight
-# The menu can switch to the gamescope session: ending this one lets steam-session.service start it.
-[ "$(/usr/local/bin/steam-session-start --which)" = xorg ] || exit 0
-# Desktop mode: chosen in Steam's power menu (steamos-session-select desktop); the next session start runs the desktop instead of Steam.
+# Desktop mode: chosen in Steam's power menu (steamos-session-select desktop) or the preflight menu; the next session start runs the
+# desktop instead of Steam.
 if [ "$(cat "$HOME/.config/mdeck/session" 2>/dev/null)" = desktop ]; then
   echo gaming > "$HOME/.config/mdeck/session"
   exec -a mdeck-desktop /usr/local/bin/mdeck-desktop
 fi
-/usr/local/bin/mdeck-rotate
-# steam-session-prep keeps InputPlumber off while the preflight menu reads the pad
-systemctl is-active --quiet inputplumber || sudo -n systemctl start inputplumber
 xset s off -dpms 2>/dev/null
 # Mirrors SteamOS's gamescope-session (--hide-cursor-delay 3000): the cursor starts hidden, shows when
 # something moves the pointer (Steam's guide + right stick chord), and hides again after 3 s idle.
