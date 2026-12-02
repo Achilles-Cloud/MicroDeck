@@ -10,8 +10,8 @@ t0=$(date +%s)
 el() { echo "$(( $(date +%s) - t0 ))s"; }
 shot() { xwd -root -silent > "/tmp/mdeck-gametest-$app-$1.xwd" 2>/dev/null; }
 base() { xprop -root GAMESCOPECTRL_BASELAYER_APPID | sed 's/.*= //'; }
-steam_win() { xprop -root GAMESCOPE_FOCUSABLE_WINDOWS | sed 's/.*= //' | tr -d ' ' | tr , '\n' | paste - - - | awk -F'\t' '$2 == 769 {print $1; exit}'; }
-# Steam's window drops out of GAMESCOPE_FOCUSABLE_WINDOWS for moments, so it is looked up on every poll.
+# By title: gamescope leaves Steam's window out of GAMESCOPE_FOCUSABLE_WINDOWS while a game is in front, until the menu closes again.
+steam_win() { xwininfo -root -tree | awk '/"Steam Big Picture Mode"/ {print $1; exit}'; }
 overlay() { xprop -id "$(steam_win)" STEAM_OVERLAY 2>/dev/null | sed 's/.*= //'; }
 fail() { echo "FAIL $*"; shot fail; exit 1; }
 # Cloud sync stalls a launch when other devices share the account: test offline (GAMETEST_ONLINE=1 keeps Steam online)
