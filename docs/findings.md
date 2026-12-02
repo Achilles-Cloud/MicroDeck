@@ -810,3 +810,26 @@ compressed formats). Before uploading, it creates a 4096x4096 `GL_PROXY_TEXTURE_
   not reach its Direct3D path (DXVK on PanVK).
 - Not the cause: the Mali-G31 decodes BC1-BC7, ETC2 and ASTC itself. Panfrost lacks only LATC, which Mesa then decompresses to
   L8/L8A8, but no game here uses LATC.
+
+### Steam's web helper while a game runs (2026-12-02)
+Fresh boot per run, then Big Picture's home settled for 150 s, 30 s of D-pad navigation (`tools/fpscount.c` on the Big Picture window),
+and LIMBO 60 s after it started (thrash guard at 500 ms, LIMBO at 2048 textures):
+
+| `WEBHELPER_EXTRA_ARGS` | navigating | web helper GPU in game | web helper PSS + swap in game | zram RAM in game | MemAvailable in game |
+| --- | --- | --- | --- | --- | --- |
+| none (4 runs, 2 with LIMBO) | 10.6-11.6 frames/s | 48, 69 MB | 764, 771 MB | 251, 291 MB | 114, 116 MB |
+| `--enable-low-end-device-mode` (3) | 5.7, 7.4, 11.0 | 28-33 MB | 653-676 MB | 254-262 MB | 139-157 MB |
+| `--force-gpu-mem-discardable-limit-mb=16 --force-gpu-mem-available-mb=64` (2) | 11.5, 11.5 | 33, 34 MB | 627, 671 MB | 255, 267 MB | 136, 150 MB |
+
+The two GPU budgets (decoded images and tiles) are the default now. Low-end mode saved the same, but two of its three runs navigated at
+half speed. Its colours stayed 8-bit (no RGBA4444 banding in the background gradient).
+
+- The JavaScript heap is 85-110 MB after boot and 154 MB after a few hours. A forced full collection (`HeapProfiler.collectGarbage`
+  over CDP) freed 0.3 MB of it, so a heap limit would only crash the UI.
+- `Memory.simulatePressureNotification` (CDP, critical) changed nothing: it reaches only the page's renderer.
+- In game the web helper is mostly swapped (PSS 85-130 MB, 530-680 MB in zram). Its cost then is its share of zram, which holds about
+  1 GB at 3.7:1 until `mdeck-zram-recompress` reaches it, and its GPU buffers.
+- The browser process keeps a 1280x800 scanout, colour and depth buffer (12 MB, the Steam Deck's resolution) on a 640x480 panel. That is
+  Valve's code; no switch sizes it.
+- The first LIMBO launch after one of the boots aborted inside the game (`std::logic_error: basic_string::_S_construct null not valid`
+  right after `SteamAPI_Init`, Steam offline). Not memory: three launches right after on the same boot ran.
