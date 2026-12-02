@@ -35,6 +35,7 @@ class PreflightTest(unittest.TestCase):
         self.write("nmcli", "#!/bin/bash\necho \"nmcli $*\" >>" + self.calls + "\n"
                    "case \"$*\" in\n"
                    "  *'STATE general'*) cat " + self.nm_state + " ;;\n"
+                   "  *'STATE,STARTUP general'*) echo \"$(cat " + self.nm_state + "):started\" ;;\n"
                    "  *'active,ssid dev wifi'*) grep -q '^connected' " + self.nm_state + " && echo 'yes:Home:Net' ;;\n"
                    "  *'dev wifi list'*) printf '%s\\n' ':40:WPA2:Home:Net' ' :80:WPA2:Home:Net' ':60::Cafe' ':55:WPA1 WPA2:' ;;\n"
                    "esac\n")

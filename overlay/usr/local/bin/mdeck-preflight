@@ -15,8 +15,9 @@ export MDECK_ROTATE=${PANEL_ROTATE:-}
 
 secs=${PREFLIGHT_SECONDS:-10}
 msg=$(mktemp -p /tmp mdeck-preflight.XXXXXX)
-waitpid=
-trap 'rm -f "$msg"; [ -n "$waitpid" ] && kill "$waitpid" 2>/dev/null' EXIT
+live=$msg.live
+waitpid= watchpid=
+trap 'rm -f "$msg" "$live"*; [ -n "$waitpid" ] && kill "$waitpid" 2>/dev/null; [ -n "$watchpid" ] && kill "$watchpid" 2>/dev/null' EXIT
 
 onoff() { if [ "$1" = 1 ]; then echo on; else echo off; fi; }
 conf_value() { grep -E "^$1=" "$conf" 2>/dev/null | tail -1 | cut -d= -f2-; }
@@ -31,6 +32,22 @@ active() { systemctl is-active --quiet "$1" && echo 1 || echo 0; }
 wifi_ssid() { nmcli -t -e no -f active,ssid dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1; }
 online() { [ "$(nmcli -t -f STATE general 2>/dev/null)" = connected ]; }
 address() { ip -4 -o addr show scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]; exit}'; }
+wifi_label() {
+  local s; s=$(wifi_ssid)
+  # not answering yet, or still starting up (it joins saved networks then), counts as connecting
+  if [ -z "$s" ]; then
+    case "$(nmcli -t -f STATE,STARTUP general 2>/dev/null)" in connecting:*|*:starting|"") s="connecting..." ;; *) s="not connected" ;; esac
+  fi
+  echo "Wi-Fi: $s"
+}
+# The menu is up before NetworkManager has joined a network: its Wi-Fi line follows the connection while it shows (mdeck-menu -l).
+watch_wifi() {
+  while :; do
+    printf 'wifi\t%s\n' "$(wifi_label)" >"$live.new"
+    cmp -s "$live.new" "$live" || mv "$live.new" "$live"
+    sleep 1
+  done
+}
 
 state() {  # current values, one per line, for the labels
   [ -f "${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}" ] && sleep_on=0 || sleep_on=1
@@ -104,23 +121,23 @@ if [ -e "$wifi_dev" ] && [ ! -x "$steam_bin" ]; then
   # NetworkManager may still be starting (the menu runs early in boot) or bringing up a saved network
   for i in $(seq 1 15); do
     online && break
-    case "$(nmcli -t -f STATE general 2>/dev/null)" in connecting|"") sleep 1 ;; *) break ;; esac
+    case "$(nmcli -t -f STATE,STARTUP general 2>/dev/null)" in connecting:*|*:starting|"") sleep 1 ;; *) break ;; esac
   done
   online || first_setup=1
 fi
 [ "$first_setup" = 1 ] && secs=0
 sel=steam
 [ "$first_setup" = 1 ] && sel=wifi
+if [ -e "$wifi_dev" ]; then
+  watch_wifi >/dev/null 2>&1 &
+  watchpid=$!
+fi
 while :; do
   state
   ids=(steam desktop)
   labels=("Start Steam" "Desktop mode")
   if [ -e "$wifi_dev" ]; then
-    s=$(wifi_ssid)
-    if [ -z "$s" ]; then
-      case "$(nmcli -t -f STATE general 2>/dev/null)" in connecting|"") s="connecting..." ;; *) s="not connected" ;; esac
-    fi
-    ids+=(wifi); labels+=("Wi-Fi: $s")
+    ids+=(wifi); labels+=("$(wifi_label)")
   fi
   if [ "$session" = xorg ]; then session_label=Xorg; else session_label=gamescope; fi
   ids+=(session sleep gpu arm64ec blur usb ssh net update reboot poweroff)
@@ -142,7 +159,7 @@ while :; do
     : >"$msg"
   fi
   # the countdown only runs on the first pass: after a toggle the menu waits for the user
-  choice=$(printf '%s' "$items" | mdeck-menu -t "MicroDeck" -m "$msg" -s "$secs" -d 0 -i "$first") || choice=steam
+  choice=$(printf '%s' "$items" | mdeck-menu -t "MicroDeck" -m "$msg" -l "$live" -s "$secs" -d 0 -i "$first") || choice=steam
   secs=0
   [ -n "$choice" ] || choice=steam
   sel=$choice

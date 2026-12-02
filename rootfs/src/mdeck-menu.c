@@ -4,7 +4,7 @@
  * List mode (default): a list read from stdin, one "id<TAB>label" per line. D-pad or left stick moves, A / Start picks, B asks for the way out
  * ("back"). It prints the chosen id on stdout. With -s SECONDS it counts down and picks the item at -d INDEX when the time is up; any button
  * press stops the countdown. A list longer than the screen scrolls. -m FILE shows a text file above the list.
- *   mdeck-menu [-t title] [-s seconds] [-d default index] [-i first highlighted index] [-m message-file] < items
+ *   mdeck-menu [-t title] [-s seconds] [-d default index] [-i first highlighted index] [-m message-file] [-l live-labels-file] < items
  *
  * Keyboard mode (-k): an on-screen keyboard. D-pad or left stick moves, A types the key, B deletes (on an empty field it cancels), Y types a
  * space, X switches capitals, L1 / R1 switch to symbols, Start finishes. It prints the text on stdout, or exits 1 when cancelled (Select).
@@ -14,11 +14,17 @@
  * Wait mode (-w): the title and message alone, until the process is killed (a scan or a connection under way).
  *   mdeck-menu -w [-t title] [-m message-file]
  *
- * The screen is the first connected KMS connector, turned by its "panel orientation" property (MDECK_ROTATE=normal|left|right|inverted
- * overrides it); it needs the display to itself, so it runs as root before the session. MDECK_MENU_OUT=FILE draws into FILE (a 640x480 PPM)
- * instead (tests). The pad is read straight from evdev; keyboards work the same way (arrows, Enter, Backspace, Esc). MDECK_MENU_KEYS="right a
- * start" plays those presses before reading any device (tests). */
+ * -l FILE (list mode) holds live labels, "id<TAB>label" per line: when it changes, those items are relabelled on screen (Wi-Fi joining).
+ *
+ * It draws on the framebuffer console (/dev/fb0), which keeps the picture between one screen and the next, turned by the panel's KMS
+ * "panel orientation" property (MDECK_ROTATE=normal|left|right|inverted overrides it); the console is put in graphics mode so that kernel
+ * messages do not draw over it. It runs as root before the session. MDECK_MENU_OUT=FILE draws into FILE (a 640x480 PPM) instead (tests).
+ * The pad is read straight from evdev; keyboards work the same way (arrows, Enter, Backspace, Esc). MDECK_MENU_KEYS="right a start" plays
+ * those presses before reading any device (tests). */
 #include <fcntl.h>
+#include <linux/fb.h>
+#include <linux/kd.h>
+#include <sys/stat.h>
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -197,8 +203,8 @@ struct ui {
     int w, h, margin;
     struct font big, font, small;
     const char *out;      // MDECK_MENU_OUT
-    int drm, rot;         // rot: 0 normal, 1 upside down, 2 left side up, 3 right side up
-    uint32_t *map;
+    int rot;              // 0 normal, 1 upside down, 2 left side up, 3 right side up
+    uint32_t *map;        // the framebuffer
     int pw, ph, pitch;    // the panel's own size
 };
 
@@ -224,68 +230,53 @@ static void font_open(struct font *f, const char *pattern, int px)
     FcPatternDestroy(pat);
 }
 
-/* The first connected connector of the first KMS device, at its preferred mode, on a dumb buffer. */
-static int drm_open(struct ui *u)
+/* The "panel orientation" of the first connected KMS connector (0 when there is none). */
+static int panel_orientation(void)
 {
+    int rot = 0;
     for (int c = 0; c < 4; c++) {
         char path[32];
         snprintf(path, sizeof path, "/dev/dri/card%d", c);
         int fd = open(path, O_RDWR | O_CLOEXEC);
         if (fd < 0) continue;
         drmModeRes *res = drmModeGetResources(fd);
-        drmModeConnector *conn = NULL;
-        for (int i = 0; res && i < res->count_connectors && !conn; i++) {
-            conn = drmModeGetConnector(fd, res->connectors[i]);
-            if (conn && (conn->connection != DRM_MODE_CONNECTED || !conn->count_modes)) drmModeFreeConnector(conn), conn = NULL;
+        for (int i = 0; res && i < res->count_connectors; i++) {
+            drmModeConnector *conn = drmModeGetConnector(fd, res->connectors[i]);
+            int connected = conn && conn->connection == DRM_MODE_CONNECTED;
+            drmModeObjectProperties *props = connected ? drmModeObjectGetProperties(fd, conn->connector_id, DRM_MODE_OBJECT_CONNECTOR) : NULL;
+            for (uint32_t k = 0; props && k < props->count_props; k++) {
+                drmModePropertyRes *pr = drmModeGetProperty(fd, props->props[k]);
+                if (pr && !strcmp(pr->name, "panel orientation")) rot = (int)props->prop_values[k];
+                drmModeFreeProperty(pr);
+            }
+            drmModeFreeObjectProperties(props);
+            drmModeFreeConnector(conn);
+            if (connected) {
+                drmModeFreeResources(res);
+                close(fd);
+                return rot;
+            }
         }
-        if (!conn) {
-            if (res) drmModeFreeResources(res);
-            close(fd);
-            continue;
-        }
-        drmModeModeInfo mode = conn->modes[0];
-        for (int i = 0; i < conn->count_modes; i++)
-            if (conn->modes[i].type & DRM_MODE_TYPE_PREFERRED) mode = conn->modes[i];
-        uint32_t crtc = 0;
-        for (int e = 0; e < conn->count_encoders && !crtc; e++) {
-            drmModeEncoder *enc = drmModeGetEncoder(fd, conn->encoders[e]);
-            if (!enc) continue;
-            if (enc->crtc_id) crtc = enc->crtc_id;
-            for (int i = 0; i < res->count_crtcs && !crtc; i++)
-                if (enc->possible_crtcs & (1u << i)) crtc = res->crtcs[i];
-            drmModeFreeEncoder(enc);
-        }
-        drmModeObjectProperties *props = drmModeObjectGetProperties(fd, conn->connector_id, DRM_MODE_OBJECT_CONNECTOR);
-        for (uint32_t i = 0; props && i < props->count_props; i++) {
-            drmModePropertyRes *pr = drmModeGetProperty(fd, props->props[i]);
-            if (pr && !strcmp(pr->name, "panel orientation")) u->rot = (int)props->prop_values[i];
-            drmModeFreeProperty(pr);
-        }
-        drmModeFreeObjectProperties(props);
-        struct drm_mode_create_dumb cd = { .width = mode.hdisplay, .height = mode.vdisplay, .bpp = 32 };
-        uint32_t fb;
-        if (!crtc || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &cd) ||
-            drmModeAddFB(fd, cd.width, cd.height, 24, 32, cd.pitch, cd.handle, &fb)) {
-            close(fd);
-            continue;
-        }
-        struct drm_mode_map_dumb md = { .handle = cd.handle };
-        drmIoctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &md);
-        u->map = mmap(NULL, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, md.offset);
-        if (u->map == MAP_FAILED) {
-            close(fd);
-            continue;
-        }
-        u->drm = fd, u->pw = cd.width, u->ph = cd.height, u->pitch = cd.pitch / 4;
-        memset(u->map, 0, cd.size);
-        uint32_t id = conn->connector_id;
-        int ok = drmModeSetCrtc(fd, crtc, fb, 0, 0, &id, 1, &mode) == 0;
-        drmModeFreeConnector(conn);
-        drmModeFreeResources(res);
-        if (ok) return 0;
+        if (res) drmModeFreeResources(res);
         close(fd);
     }
-    return -1;
+    return rot;
+}
+
+static int fb_open(struct ui *u)
+{
+    int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    struct fb_var_screeninfo var;
+    struct fb_fix_screeninfo fix;
+    if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) || ioctl(fd, FBIOGET_FSCREENINFO, &fix) || var.bits_per_pixel != 32) return -1;
+    u->map = mmap(NULL, fix.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (u->map == MAP_FAILED) return -1;
+    u->map += var.yoffset * (fix.line_length / 4) + var.xoffset;
+    u->pw = var.xres, u->ph = var.yres, u->pitch = fix.line_length / 4;
+    // the console's text and cursor stay off the screen (kernel messages included) until the session takes the display
+    int tty = open("/dev/tty0", O_RDWR | O_CLOEXEC);
+    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS), close(tty);
+    return 0;
 }
 
 static void ui_open(struct ui *u)
@@ -294,9 +285,11 @@ static void ui_open(struct ui *u)
     u->out = getenv("MDECK_MENU_OUT");
     if (u->out) {
         u->pw = 640, u->ph = 480;
-    } else if (drm_open(u)) {
-        fprintf(stderr, "mdeck-menu: no display\n");
+    } else if (fb_open(u)) {
+        fprintf(stderr, "mdeck-menu: no framebuffer\n");
         exit(1);
+    } else {
+        u->rot = panel_orientation();
     }
     const char *r = getenv("MDECK_ROTATE");
     if (r && *r) u->rot = !strcmp(r, "inverted") ? 1 : !strcmp(r, "left") ? 2 : !strcmp(r, "right") ? 3 : 0;
@@ -458,6 +451,33 @@ static void footer(struct ui *u, const char *s)
 /* ---- list mode ---- */
 
 static int list_top;
+static const char *live_file;
+
+/* Relabels the items named in live_file when it changed since the last look; returns 1 when a label changed. */
+static int reload_live(void)
+{
+    static struct timespec seen;
+    struct stat st;
+    if (!live_file || stat(live_file, &st) || (st.st_mtim.tv_sec == seen.tv_sec && st.st_mtim.tv_nsec == seen.tv_nsec)) return 0;
+    seen = st.st_mtim;
+    FILE *f = fopen(live_file, "r");
+    if (!f) return 0;
+    char line[256];
+    int changed = 0;
+    while (fgets(line, sizeof line, f)) {
+        char *tab = strchr(line, '\t');
+        line[strcspn(line, "\n")] = 0;
+        if (!tab) continue;
+        *tab = 0;
+        for (int i = 0; i < nitems; i++)
+            if (!strcmp(items[i].id, line) && strcmp(items[i].label, tab + 1)) {
+                snprintf(items[i].label, sizeof items[i].label, "%s", tab + 1);
+                changed = 1;
+            }
+    }
+    fclose(f);
+    return changed;
+}
 
 static void draw_list(struct ui *u, int sel, const char *title, const char *msg, int countdown)
 {
@@ -493,6 +513,7 @@ static int run_list(struct ui *u, struct pads *p, const char *title, const char 
             printf("%s\n", items[def].id);
             return 0;
         }
+        if (reload_live()) redraw = 1;
         if (redraw || left != last_shown) {
             draw_list(u, sel, title, msg, left);
             last_shown = left, redraw = 0;
@@ -655,6 +676,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-d")) def = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-i")) first = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-m")) msgfile = argv[++i];
+        else if (!strcmp(argv[i], "-l")) live_file = argv[++i];
     }
     if (!keyboard && !wait) {
         char line[256];
