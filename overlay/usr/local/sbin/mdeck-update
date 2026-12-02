@@ -11,9 +11,13 @@ REPO=${MDECK_UPDATE_REPO:-xXJSONDeruloXx/MicroDeck}
 API=${MDECK_UPDATE_API:-https://api.github.com/repos/$REPO/releases/latest}
 STATE=${MDECK_UPDATE_STATE:-/home/.mdeck/update}
 cur=$(cat "${MDECK_RELEASE_FILE:-/etc/mdeck-release}" 2>/dev/null || echo dev)
-# Every model updates from the DDR4 image: the update takes only its boot and root partitions, the same in both images (they differ in
-# U-Boot alone, which an update never writes), and keeps the card's model.txt.
-ASSET=microdeck-ddr4.img.xz
+# One image per chip. Every H700 model updates from the DDR4 image: the update takes only its boot and root partitions, the same in the
+# DDR4 and DDR3 images (they differ in U-Boot alone, which an update never writes), and keeps the card's model.txt.
+if grep -q 'rockchip,rk3566' "${MDECK_COMPATIBLE:-/sys/firmware/devicetree/base/compatible}" 2>/dev/null; then
+  ASSET=microdeck-rk3566.img.xz
+else
+  ASSET=microdeck-h700-ddr4.img.xz
+fi
 say() { echo "mdeck-update: $*" >&2; }
 
 latest() {
@@ -85,7 +89,9 @@ apply() {
   mkdir -p "$STATE/boot" /run/mdeck-update-boot
   mount -o loop,ro "$STATE/boot.img" /run/mdeck-update-boot && cp -a /run/mdeck-update-boot/. "$STATE/boot/"
   umount /run/mdeck-update-boot; rmdir /run/mdeck-update-boot
-  [ -f "$STATE/boot/KERNEL" ] && [ -f "$STATE/boot/initrd.cpio.gz" ] || { say "boot files missing from the image"; return 1; }
+  # the RK3566 image carries its initramfs uncompressed (tools/build-image-rk3566.sh)
+  [ -f "$STATE/boot/KERNEL" ] && { [ -f "$STATE/boot/initrd.cpio.gz" ] || [ -f "$STATE/boot/initrd.cpio" ]; } ||
+    { say "boot files missing from the image"; return 1; }
   rm -f "$part" "$STATE/boot.img"
   sync
   echo "$tag" > "$STATE/pending.tmp" && sync && mv "$STATE/pending.tmp" "$STATE/pending" && sync

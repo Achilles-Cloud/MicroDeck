@@ -1,24 +1,21 @@
 #!/bin/bash
-# Assembles out/microdeck-<ram>.img from U-Boot + kernel + device trees and our rootfs. One image runs on every Anbernic H700 handheld with
-# that memory type, the model picked in model.txt on the boot partition; only U-Boot differs between the DDR4 and DDR3 images.
-#   RAM=ddr4|ddr3 tools/build-image.sh       (default ddr4; runs itself inside an amd64 Debian container)
-#   MODEL=rg28xx IMG=out/microdeck-rg28xx.img tools/build-image.sh   model.txt and extlinux.conf for that model instead of the RG40XX-H
+# Assembles out/microdeck-h700-ddr4.img and out/microdeck-h700-ddr3.img from U-Boot + kernel + device trees and our rootfs. They run on
+# every Anbernic H700 handheld with that memory type, the model picked in model.txt on the boot partition, and differ only in U-Boot
+# (out/uboot/card-ddr4.bin, card-ddr3.bin: the memory type is built into its DRAM setup).
+#   tools/build-image.sh       (runs itself inside an amd64 Debian container)
 # Layout: MBR (disk id 53544d52), U-Boot at 8 KiB, p1 FAT32 "MICRODECK" 256 MiB at 16 MiB,
 #         p2 ext4 "microdeck-root" sized to its contents (grown to the card on first boot).
 # Boot partition: dtbs/ and dtbs/ddr3/ (the same trees with the memory at 1.2 V), extlinux/<model>.conf and extlinux/ddr3/<model>.conf per
-# model, extlinux.conf and ddr3/extlinux.conf (MODEL's) for a model.txt that names no model, model.txt.
+# model, extlinux.conf and ddr3/extlinux.conf (the RG40XX-H's) for a model.txt that names no model, model.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -f /.dockerenv ]; then
-  exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -e STEAM_SEED -e UBOOT -e RAM -e MODEL -e IMG -e MDECK_VERSION -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w \
+  exec env MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -e STEAM_SEED -e MDECK_VERSION -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w \
     debian:trixie bash -c 'export DEBIAN_FRONTEND=noninteractive; dpkg --add-architecture arm64; apt-get update -qq >/dev/null;
       apt-get install -y -qq e2fsprogs dosfstools mtools fdisk cpio device-tree-compiler >/dev/null 2>&1; tools/build-image.sh'
 fi
 
-RAM=${RAM:-ddr4}
-case $RAM in ddr4|ddr3) ;; *) echo "unknown RAM $RAM (ddr4 or ddr3)"; exit 1 ;; esac
-MODEL=${MODEL:-rg40xx-h}
-UBOOT=${UBOOT:-out/uboot/card-$RAM.bin}
+for ram in ddr4 ddr3; do [ -f out/uboot/card-$ram.bin ] || { echo "no out/uboot/card-$ram.bin: run uboot/build.sh card-$ram"; exit 1; }; done
 work=/tmp/img
 rm -rf $work && mkdir -p $work/root $work/boot/extlinux/ddr3 $work/boot/dtbs/ddr3
 echo "== unpacking rootfs"
@@ -61,7 +58,7 @@ for m in $models; do
   fdtput -t u $work/boot/dtbs/ddr3/$f "$dcdc3" regulator-min-microvolt 1200000
   fdtput -t u $work/boot/dtbs/ddr3/$f "$dcdc3" regulator-max-microvolt 1200000
 done
-[[ " $models " == *" $MODEL "* ]] || { echo "no device tree for MODEL $MODEL"; exit 1; }
+[[ " $models " == *" rg40xx-h "* ]] || { echo "no device tree for the RG40XX-H"; exit 1; }
 # Logging initramfs: writes bootlog-N.txt to this partition, then switches to the real root.
 # (rdinit=/no-initramfs, which skips ROCKNIX's built-in initramfs, reset the board; this boots.)
 (cd /tmp && apt-get download -qq busybox-static:arm64 >/dev/null 2>&1 && dpkg-deb -x busybox-static_*.deb bb)
@@ -87,9 +84,9 @@ for m in $models; do
   conf $m dtbs > $work/boot/extlinux/$m.conf
   conf $m dtbs/ddr3 > $work/boot/extlinux/ddr3/$m.conf
 done
-cp $work/boot/extlinux/$MODEL.conf $work/boot/extlinux/extlinux.conf
-cp $work/boot/extlinux/ddr3/$MODEL.conf $work/boot/extlinux/ddr3/extlinux.conf
-sed "s/^model=.*/model=$MODEL/" uboot/model.txt > $work/boot/model.txt
+cp $work/boot/extlinux/rg40xx-h.conf $work/boot/extlinux/extlinux.conf
+cp $work/boot/extlinux/ddr3/rg40xx-h.conf $work/boot/extlinux/ddr3/extlinux.conf
+cp uboot/model.txt $work/boot/model.txt
 sed -i "s/^127.0.1.1 .*/127.0.1.1 microdeck $(for m in $models; do host $m; done | sort -u | xargs)/" $work/root/etc/hosts
 cat > $work/boot/wifi.txt.example <<EOF
 # To join Wi-Fi on first start: copy this file to wifi.txt on this partition and fill it in.
@@ -114,15 +111,14 @@ used_mb=$(du -sm $work/root | cut -f1)
 root_mb=3072
 [ "$used_mb" -lt 2600 ] || { echo "root is ${used_mb} MB, too big for the fixed ${root_mb} MB root"; exit 1; }
 mke2fs -q -t ext4 -L microdeck-root -m 1 -E root_owner=0:0 -d $work/root $work/root.img ${root_mb}M
+rm -rf $work/root
 
-echo "== disk image"
-out=${IMG:-out/microdeck-$RAM.img}
+echo "== disk images"
+out=out/microdeck-h700-ddr4.img
 # The image must end exactly where the root ends: flashing it must not touch the data partition that follows.
 total_mb=$(( 16 + boot_mb + root_mb ))
 rm -f $out && truncate -s ${total_mb}M $out
-[ -f "$UBOOT" ] || { echo "no $UBOOT: run uboot/build.sh card-$RAM"; exit 1; }
-echo "== U-Boot: $UBOOT"
-dd if="$UBOOT" of=$out bs=1K seek=8 conv=notrunc status=none
+dd if=out/uboot/card-ddr4.bin of=$out bs=1K seek=8 conv=notrunc status=none
 sfdisk -q $out <<EOF
 label: dos
 label-id: 0x53544d52
@@ -132,4 +128,9 @@ EOF
 dd if=$work/boot.img of=$out bs=1M seek=16 conv=notrunc status=none
 dd if=$work/root.img of=$out bs=1M seek=$(( 16 + boot_mb )) conv=notrunc status=none
 sfdisk -l $out
-ls -la $out
+rm -rf $work
+ddr3=out/microdeck-h700-ddr3.img
+cp $out $ddr3
+dd if=/dev/zero of=$ddr3 bs=1K seek=8 count=$(( 16 * 1024 - 8 )) conv=notrunc status=none
+dd if=out/uboot/card-ddr3.bin of=$ddr3 bs=1K seek=8 conv=notrunc status=none
+ls -la $out $ddr3

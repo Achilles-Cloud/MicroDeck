@@ -1,6 +1,6 @@
 #!/bin/bash
 # Serves an image to a handheld's updater from this PC, through `adb reverse` (no firewall rule needed).
-#   tools/local-update-feed.sh prepare <microdeck-ddr4.img.xz> [tag]   writes out/feed/ (image, .sha256, latest.json)
+#   tools/local-update-feed.sh prepare <microdeck-h700-ddr4.img.xz> [tag]   writes out/feed/ (image, .sha256, latest.json)
 #   tools/local-update-feed.sh device                                   points the device's updater at it (adb, DEV_SERIAL)
 #   tools/local-update-feed.sh undo                                     removes that override from the device
 # Then on the PC: (cd out/feed && python -m http.server 8099), and on the device: mdeck-update apply && reboot.
@@ -13,12 +13,12 @@ case "${1:-}" in
   prepare)
     img=${2:?image}; tag=${3:-v99.0.0-local}
     rm -rf out/feed && mkdir -p out/feed
-    cp "$img" out/feed/microdeck-ddr4.img.xz
-    (cd out/feed && sha256sum microdeck-ddr4.img.xz > microdeck-ddr4.img.xz.sha256)
+    cp "$img" out/feed/microdeck-h700-ddr4.img.xz
+    (cd out/feed && sha256sum microdeck-h700-ddr4.img.xz > microdeck-h700-ddr4.img.xz.sha256)
     cat > out/feed/latest.json <<EOF
 {"tag_name": "$tag", "body": "local test build",
- "assets": [{"name": "microdeck-ddr4.img.xz", "browser_download_url": "http://127.0.0.1:8099/microdeck-ddr4.img.xz"},
-            {"name": "microdeck-ddr4.img.xz.sha256", "browser_download_url": "http://127.0.0.1:8099/microdeck-ddr4.img.xz.sha256"}]}
+ "assets": [{"name": "microdeck-h700-ddr4.img.xz", "browser_download_url": "http://127.0.0.1:8099/microdeck-h700-ddr4.img.xz"},
+            {"name": "microdeck-h700-ddr4.img.xz.sha256", "browser_download_url": "http://127.0.0.1:8099/microdeck-h700-ddr4.img.xz.sha256"}]}
 EOF
     ls -la out/feed ;;
   device)

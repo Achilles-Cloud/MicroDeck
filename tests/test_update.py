@@ -52,9 +52,9 @@ class UpdateTest(unittest.TestCase):
 
 
 class DeviceAssetTest(unittest.TestCase):
-    """Every model updates from the DDR4 image, including a unit whose old /etc/mdeck-device names another one."""
+    """Each chip updates from its own image; every H700 model and memory type from the H700 DDR4 one."""
 
-    def latest(self, device):
+    def latest(self, compatible):
         import json
         import pathlib
         with tempfile.TemporaryDirectory() as d:
@@ -62,19 +62,22 @@ class DeviceAssetTest(unittest.TestCase):
             with open(api, "w") as f:
                 json.dump({"tag_name": "v0.7.0", "body": "", "assets": [
                     {"name": n, "browser_download_url": "https://example.invalid/" + n}
-                    for m in ("rg40xx", "rg28xx", "ddr3", "ddr4") for n in ("microdeck-%s.img.xz" % m, "microdeck-%s.img.xz.sha256" % m)]}, f)
-            env = dict(os.environ, MDECK_UPDATE_SOURCED="1", MDECK_UPDATE_STATE=d, MDECK_UPDATE_API=pathlib.Path(api).as_uri())
-            if device:
-                with open(os.path.join(d, "device"), "w") as f:
-                    f.write(device + "\n")
-                env["MDECK_DEVICE_FILE"] = os.path.join(d, "device")
+                    for m in ("h700-ddr4", "h700-ddr3", "rk3566") for n in ("microdeck-%s.img.xz" % m, "microdeck-%s.img.xz.sha256" % m)]}, f)
+            with open(os.path.join(d, "compatible"), "wb") as f:
+                f.write(compatible)
+            env = dict(os.environ, MDECK_UPDATE_SOURCED="1", MDECK_UPDATE_STATE=d, MDECK_UPDATE_API=pathlib.Path(api).as_uri(),
+                       MDECK_COMPATIBLE=os.path.join(d, "compatible"))
             r = subprocess.run(["bash", "-c", '. "%s"; latest' % SCRIPT.replace("\\", "/")], env=env, capture_output=True, text=True)
             return r.stdout.split()
 
-    def test_every_model_gets_the_ddr4_image(self):
-        for device in (None, "rg28xx", "rg40xx"):
-            self.assertEqual(self.latest(device)[:3], ["v0.7.0", "https://example.invalid/microdeck-ddr4.img.xz",
-                                                       "https://example.invalid/microdeck-ddr4.img.xz.sha256"])
+    def test_every_h700_model_gets_the_ddr4_image(self):
+        for compatible in (b"anbernic,rg40xx-h\0allwinner,sun50i-h700\0", b"anbernic,rg28xx\0allwinner,sun50i-h700\0"):
+            self.assertEqual(self.latest(compatible)[:3], ["v0.7.0", "https://example.invalid/microdeck-h700-ddr4.img.xz",
+                                                           "https://example.invalid/microdeck-h700-ddr4.img.xz.sha256"])
+
+    def test_an_rk3566_handheld_gets_the_rk3566_image(self):
+        self.assertEqual(self.latest(b"anbernic,rg-arc-s\0rockchip,rk3566\0")[:3], ["v0.7.0", "https://example.invalid/microdeck-rk3566.img.xz",
+                                                                                     "https://example.invalid/microdeck-rk3566.img.xz.sha256"])
 
 
 class SteamosHookTest(unittest.TestCase):

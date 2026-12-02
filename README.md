@@ -1,12 +1,13 @@
 # MicroDeck
 
 Steam on cheap handhelds. MicroDeck is a flashable SD-card OS that boots straight into Steam's Big Picture mode, SteamOS-style,
-on Allwinner H700 handhelds. It runs Valve's native arm64 Steam client, and plays Windows games through Proton and Linux x86 games
-through FEX.
+on Anbernic's Allwinner H700 handhelds, and early on the Rockchip RK3566 RG ARC. It runs Valve's native arm64 Steam client, and plays
+Windows games through Proton and Linux x86 games through FEX.
 
-One image runs on every Anbernic H700 handheld; you name your model in `model.txt` on the card. Most units have DDR4 memory and use
-`microdeck-ddr4.img.xz`. A few (some RG35XX 2024 and Plus units) have DDR3: if the DDR4 card leaves the screen dark, use
-`microdeck-ddr3.img.xz`. A wrong choice gives a black screen and no harm, so keep your stock card.
+There is one image per chip. On the H700 one image runs on every Anbernic model; you name yours in `model.txt` on the card. Most
+units have DDR4 memory and use `microdeck-h700-ddr4.img.xz`. A few (some RG35XX 2024 and Plus units) have DDR3: if the DDR4 card
+leaves the screen dark, use `microdeck-h700-ddr3.img.xz`. A wrong choice gives a black screen and no harm, so keep your stock card.
+The RG ARC-S and ARC-D use `microdeck-rk3566.img.xz` and find their model themselves.
 
 | Handheld | `model=` | Wi-Fi |
 |---|---|---|
@@ -27,9 +28,9 @@ stays black or shows garbage, hold power for 10 seconds and try the `-rev6-panel
 
 ## Install
 
-1. Download `microdeck-ddr4.img.xz` (or `microdeck-ddr3.img.xz`, above) and its `.sha256` from the [latest release](https://github.com/xXJSONDeruloXx/MicroDeck/releases/latest) and check the hash.
-2. Write it to a microSD card of 16 GB or more (balenaEtcher, or `xzcat microdeck-ddr4.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync`).
-3. **Model:** on the card's small `MICRODECK` partition open `model.txt` and set the `model=` line to your handheld (table above). The
+1. Download your chip's image (above) and its `.sha256` from the [latest release](https://github.com/xXJSONDeruloXx/MicroDeck/releases/latest) and check the hash.
+2. Write it to a microSD card of 16 GB or more (balenaEtcher, or `xzcat microdeck-h700-ddr4.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync`).
+3. **Model (H700):** on the card's small `MICRODECK` partition open `model.txt` and set the `model=` line to your handheld (table above). The
    RG40XX-H is the default.
 4. **Wi-Fi:** on the first start the handheld's own menu offers Wi-Fi: pick your network and type the password on the on-screen
    keyboard with the d-pad and A. Or, before the first start, on the same partition copy `wifi.txt.example` to `wifi.txt` and fill in

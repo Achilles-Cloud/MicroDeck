@@ -1,7 +1,7 @@
 """End-to-end update on the QEMU virtual device: a local HTTP server plays GitHub's release API, the VM runs the real `mdeck-update apply`
 (download, SHA-256 check, unpack, stage), reboots through the real initramfs install, and must come up on the new image.
 
-  tools/vm.sh test download <microdeck-ddr4.img.xz>   (the image to serve as the "new release")
+  tools/vm.sh test download <microdeck-h700-ddr4.img.xz>   (the image to serve as the "new release")
 """
 import hashlib
 import http.server
@@ -21,9 +21,8 @@ def serve(image):
     with open(image, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             sha.update(chunk)
-    # the updater of a release from before the rename asks for steamos-rg40xx.img.xz, one from before model.txt for
-    # microdeck-rg40xx.img.xz, the current one for microdeck-ddr4.img.xz
-    names = ["microdeck-ddr4.img.xz", "microdeck-rg40xx.img.xz", "steamos-rg40xx.img.xz"]
+    # the updater of the release before the images were named by chip asks for microdeck-ddr4.img.xz
+    names = ["microdeck-h700-ddr4.img.xz", "microdeck-ddr4.img.xz"]
     api = {"tag_name": TAG, "body": "test", "assets": [
         a for name in names for a in (
             {"name": name, "browser_download_url": "http://10.0.2.2:%d/%s" % (PORT, name)},
@@ -76,7 +75,7 @@ def check(vm, command, expect, what, timeout=300):
 
 
 def main():
-    image = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "out", "qemu", "ci", "microdeck-ddr4.img.xz")
+    image = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "out", "qemu", "ci", "microdeck-h700-ddr4.img.xz")
     if not os.path.exists(image):
         sys.exit("need a release image to serve: %s" % image)
     server = serve(image)
