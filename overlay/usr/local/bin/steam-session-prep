@@ -5,10 +5,10 @@
 # while the session drew over it) do not flash up.
 printf '\033[H\033[2J\033[3J' >/dev/tty7 2>/dev/null
 chmod 666 /dev/uinput 2>/dev/null
-# H616 codec defaults to about -42 dB (DAC and line out each attenuate); keep the hardware stages at
-# 0 dB and leave volume to PipeWire/Steam.
+# H616 codec defaults to about -42 dB (DAC and line out each attenuate); keep the DAC at 0 dB. "Line Out" is the volume PipeWire sets
+# and restores through ALSA's UCM profile for this codec (alsa-ucm-conf, Allwinner/sun4i-h616): setting it here reset Steam's volume
+# to the maximum at every session start.
 amixer -c0 -q sset DAC 100% on 2>/dev/null
-amixer -c0 -q sset "Line Out" 100% on 2>/dev/null
 amixer -c0 -q sset Speaker on 2>/dev/null
 if [ "${PADMAP:-0}" = 1 ]; then
   pgrep -x padmap >/dev/null || /usr/local/bin/padmap &
