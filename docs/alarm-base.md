@@ -112,6 +112,36 @@ system PanVK (`/usr/share/vulkan/icd.d/panfrost_icd.json`), the same Mesa 26.3.1
 `MANGOHUD_CONFIGFILE` and mangoapp, the SteamOS environment). On Arch it compares directly with Valve's `holo` sources and the AUR
 `gamescope-session-git` packages, and can take their scripts where they fit a 640x480, 1 GB handheld.
 
+## On the RG40XX-H (2026-12-01)
+
+Installed through the updater over the Debian build v99.1.0 (kept on the data partition as the rollback): the first install rewrites
+every chunk of the 3 GiB root (about 12 minutes on the card); updates between Arch builds write only what changed. CI's `upgrade` job
+does the same from the published Debian release in the virtual device. What differed from Debian, and what came of it:
+
+- Steam's `steamui.so` links GTK 2 (`libgtk-x11-2.0.so.0`): Steam's update window looped on "Failed to load steamui.so" until `gtk2`
+  became one of our packages (snapshot 2026-12-02 for its build dependencies).
+- glibc runs the constructors of a program's own libraries before any preload's, and two Arch libraries reach LSE-built Steam code
+  from theirs: `libpython3.14.so` (Arch's `python3` links it; Debian's is static) calls `close()`, which Steam's preloaded overlay
+  hooks, so `mdeck-fex` died with SIGILL on every native x86 game; and `sdl2-compat` (Arch's SDL 2, also in Valve's ARM image) loads
+  SDL 3 from Steam's `steamrtarm64` and calls it, so Steam's `gldriverquery` died the same way. LSE-Emu's handler was only installed by
+  its constructor. It now also installs it from an IFUNC resolver, which glibc runs while relocating the preloaded shim, before any
+  constructor (raw syscalls only; traps before the constructor are emulated without patching).
+- `alsa-lib` depends on `alsa-ucm-conf` on Arch (a Recommends Debian's image skipped), so PipeWire drives the H616 codec through its UCM
+  profile, whose volume control is "Line Out". `steam-session-prep` set "Line Out" to 100% at every session start, which turned Steam's
+  volume up to the maximum and saved it so. It now sets only the DAC.
+- Arch enables no service on install: `avahi-daemon` (the `.local` name) and `fstrim.timer` are enabled explicitly; PipeWire is
+  socket-activated. The PAM file included Debian's `common-account`; it now names `pam_unix` directly.
+- Arch Linux ARM's PanVK ICD is `panfrost_icd.json` (no architecture suffix).
+- An IOMMU page-fault storm (about 150 a second, logged by journald) after some session restarts: `drm_atomic_helper_commit_tail_rpm`
+  skips planes whose CRTC is off, so a plane disabled in the commit that re-enabled the CRTC kept its DE33 layer enabled on the freed
+  buffer (`tools/drmgrab.c`'s register read showed VI0 enabled at the faulting address while DRM listed the plane off). Kernel patch
+  0003 clears the layers of disabled planes in the mixer's commit. The same bug is in the Debian build's kernel.
+
+Steam's own log shows client start to logged on in 28-34 s on Debian (33 starts on 2026-12-01) and 36-51 s on Arch; the Arch starts
+overlapped the fault storm, whose journal writes compete for the card. Session restarts with `systemctl restart` kill Steam before it
+saves its state (the unit's 20 s stop timeout), and the next start checksums about 1 GB of client files (about 75 s at 28 MB/s); a
+reboot leaves a clean state. Both are the same on Debian.
+
 ## Switching
 
 On its own branch until parity on the RG40XX-H: `tools/smoke.sh`, `mdeck-gametest 8400` and `219150`, `tools/sessbench.sh` against

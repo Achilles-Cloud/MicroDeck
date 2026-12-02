@@ -3,15 +3,5 @@
 # The game's output goes to ~/.local/share/mdeck-fex/last.log (Steam keeps none for native games).
 shift
 [ "$1" = "--" ] && shift
-# Steam preloads its LSE-built overlay here. python3 links libpython, whose initialisers run before any preload's, and they call
-# close(), which the overlay hooks: its LSE atomic would run before LSE-Emu's SIGILL handler exists. The game runs without the
-# overlay anyway (PRESSURE_VESSEL_REMOVE_GAME_OVERLAY in run-steam.sh); everything else in LD_PRELOAD stays.
-keep=
-IFS=': '
-for lib in ${LD_PRELOAD:-}; do
-  case $lib in *gameoverlayrenderer.so) ;; *) keep=${keep:+$keep:}$lib ;; esac
-done
-unset IFS
-if [ -n "$keep" ]; then export LD_PRELOAD="$keep"; else unset LD_PRELOAD; fi
 mkdir -p "$HOME/.local/share/mdeck-fex"
 exec /usr/local/bin/mdeck-fex run -- "$@" > "$HOME/.local/share/mdeck-fex/last.log" 2>&1
