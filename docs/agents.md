@@ -76,4 +76,3 @@ account. Anything that fails is a release blocker; the VM already covers boot, f
 5. Steam Settings > Bluetooth scans; Settings > System > Check For Updates works against the real GitHub release.
 6. Wi-Fi: `iw dev wlan0 link` (band, rate) and a 100 MB download timing; `band=a` in `wifi.txt` if 5 GHz is available.
 7. Battery: `systemctl status mdeck-battery` is active; `cat /sys/class/power_supply/battery/{status,capacity}`.
-8. Optional: `tools/mesa/try-on-device.sh` for the Mesa 26.3 PanVK report.

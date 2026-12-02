@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs the GPU Direct3D pack as the steam user: Mesa's PanVK (Vulkan on the Mali-G31) and a DXVK-Sarek build, so D3D10/11 games render on the GPU instead
+# Installs the GPU Direct3D pack as the steam user: a DXVK-Sarek build that runs on the system Mesa's PanVK, so D3D10/11 games render on the GPU instead
 # of llvmpipe. The pack goes to ~/.local/share/mdeck/gpu-d3d, and its DLLs replace the ones of the pinned Proton's dxvk-sarek directory. Both steps are
 # repeated whenever the pack version or the Proton tool changes; with nothing to do it exits at once.
 #   mdeck-install-gpu-d3d          download if needed, then overlay the DLLs
@@ -10,7 +10,7 @@ set -eu
 dest=${MDECK_GPU_D3D_DIR:-$HOME/.local/share/mdeck/gpu-d3d}
 tools=${MDECK_COMPAT_TOOLS:-$HOME/.local/share/Steam/compatibilitytools.d}
 
-installed() { [ "$(cat "$dest/VERSION" 2>/dev/null)" = "$GPU_D3D_VERSION" ] && [ -f "$dest/icd.json" ]; }
+installed() { [ "$(cat "$dest/VERSION" 2>/dev/null)" = "$GPU_D3D_VERSION" ] && [ -d "$dest/sarek" ]; }
 
 if [ "${1:-}" = --check ]; then installed; exit; fi
 
@@ -32,8 +32,7 @@ if ! installed; then
   echo "@@ 70 Unpacking GPU Direct3D support"
   rm -rf "$dest.part"
   mkdir -p "$dest.part"
-  tar -xJf "$file" -C "$dest.part" --strip-components=1
-  sed "s#@DIR@#$dest#" "$dest.part/panvk/icd.json.in" >"$dest.part/icd.json"
+  tar -xJf "$file" -C "$dest.part" --strip-components=1 --wildcards "*/sarek/*"
   echo "$GPU_D3D_VERSION" >"$dest.part/VERSION"
   rm -rf "$dest.old"
   [ ! -e "$dest" ] || mv "$dest" "$dest.old"
