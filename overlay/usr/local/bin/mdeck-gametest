@@ -3,6 +3,7 @@
 # and it is focused, open the Steam menu in game, return, quit. Prints timings; screenshots go to
 # /tmp/mdeck-gametest-<appid>-<step>.xwd.
 #   mdeck-gametest <appid> [launch-timeout-s]
+#   GAMETEST_HOLD=<s> keeps the game running that long once it is in front.
 app=${1:?appid}; limit=${2:-300}
 export DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-/home/steam/.Xauthority}
 t0=$(date +%s)
@@ -10,6 +11,8 @@ el() { echo "$(( $(date +%s) - t0 ))s"; }
 shot() { xwd -root -silent > "/tmp/mdeck-gametest-$app-$1.xwd" 2>/dev/null; }
 base() { xprop -root GAMESCOPECTRL_BASELAYER_APPID | sed 's/.*= //'; }
 steam_win() { xprop -root GAMESCOPE_FOCUSABLE_WINDOWS | sed 's/.*= //' | tr -d ' ' | tr , '\n' | paste - - - | awk -F'\t' '$2 == 769 {print $1; exit}'; }
+# Steam's window drops out of GAMESCOPE_FOCUSABLE_WINDOWS for moments, so it is looked up on every poll.
+overlay() { xprop -id "$(steam_win)" STEAM_OVERLAY 2>/dev/null | sed 's/.*= //'; }
 fail() { echo "FAIL $*"; shot fail; exit 1; }
 # Cloud sync stalls a launch when other devices share the account: test offline (GAMETEST_ONLINE=1 keeps Steam online)
 [ "${GAMETEST_ONLINE:-0}" = 1 ] || { mdeck eval "SteamClient.User.GoOffline()" >/dev/null; sleep 15; }
@@ -45,16 +48,16 @@ until base | grep -qE "^(413091, )?$app," && focused_game; do
   sleep 2
 done
 echo "PASS game in front (base layer + focus) after $(el)"
+sleep "${GAMETEST_HOLD:-0}"
 sleep 3; shot game
-sw=$(steam_win)
 mdeck pad hold:guide:300
-until [ "$(xprop -id "$sw" STEAM_OVERLAY 2>/dev/null | sed 's/.*= //')" = 1 ]; do
+until [ "$(overlay)" = 1 ]; do
   [ $(( $(date +%s) - t0 )) -gt $((limit + 120)) ] && fail "Steam menu never opened"
   sleep 1
 done
 echo "PASS Steam menu over the game after $(el)"; sleep 3; shot menu
 mdeck pad hold:b:300
-until [ "$(xprop -id "$sw" STEAM_OVERLAY 2>/dev/null | sed 's/.*= //')" = 0 ]; do
+until [ "$(overlay)" = 0 ]; do
   [ $(( $(date +%s) - t0 )) -gt $((limit + 240)) ] && fail "Steam menu never closed"
   sleep 1
 done
