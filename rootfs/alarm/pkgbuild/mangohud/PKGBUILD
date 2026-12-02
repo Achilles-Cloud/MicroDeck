@@ -5,7 +5,7 @@
 _pkgname=MangoHud
 pkgname=mangohud
 pkgver=0.8.4
-pkgrel=1.2
+pkgrel=1.3
 pkgdesc="A Vulkan overlay layer for monitoring FPS, temperatures, CPU/GPU load and more."
 # MicroDeck: built for aarch64 (Arch's is x86_64 only) without the NVIDIA pieces; mangoplot's Python plotting stack is optional.
 arch=('x86_64' 'aarch64')
@@ -21,13 +21,17 @@ conflicts=("$pkgname-common" "$pkgname-common-wayland" "$pkgname-common-x11" "ma
 source=("$pkgname-$pkgver.tar.xz::https://github.com/flightlessmango/MangoHud/releases/download/v$pkgver/$_pkgname-v$pkgver-Source.tar.xz"
         # MicroDeck: upstream 2c1dc5283 (after 0.8.4). Without it mangoapp renders on every loop iteration once one frame arrived:
         # about 1,500 swaps a second through Xwayland on the RG40XX-H, even while hidden in Steam's menus.
-        0001-mangoapp-throttle-overlay-to-one-render-per-game-frame.patch)
+        0001-mangoapp-throttle-overlay-to-one-render-per-game-frame.patch
+        # MicroDeck: mangoapp parsed its config on two threads at once and corrupted its heap (SIGABRT).
+        0002-serialize-parse_overlay_config.patch)
 b2sums=('06bdfcd26e14ff544e4dea4e39b8f7da6119d87fc7e14f381cf8c47bba69508a4768b8584600424adb8ca2a2f6f4c2d84d63683addeb83bd0dd9a1e055febdb8'
+        'SKIP'
         'SKIP')
 
 prepare() {
     cd "$_pkgname-v$pkgver"
     patch -Np1 -i "$srcdir/0001-mangoapp-throttle-overlay-to-one-render-per-game-frame.patch"
+    patch -Np1 -i "$srcdir/0002-serialize-parse_overlay_config.patch"
 
     # Use system cmocka instead of subproject
     sed --in-place "s/  cmocka = subproject('cmocka')//g" meson.build
