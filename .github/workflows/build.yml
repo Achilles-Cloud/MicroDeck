@@ -5,6 +5,7 @@ on:
     tags: ['v*']
     paths-ignore: ['docs/**', '**.md']
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
@@ -35,14 +36,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      # U-Boot and its boot-command test depend on uboot/ alone (its sources are pinned there): rebuilt only when that changes
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: out/uboot
+          key: uboot-${{ hashFiles('uboot/**', 'tools/test-bootcmd.sh') }}
       # the cards: every Anbernic H700 handheld, one per memory type
-      - run: bash uboot/build.sh card-ddr4
-      - run: bash uboot/build.sh card-ddr3
-      - run: bash tools/test-bootcmd.sh
-      - run: bash uboot/build.sh fel-boot
-      - run: bash uboot/build.sh fel-reset
-      # RG28XX: its own DRAM values (uboot/rg28xx_lpddr4_defconfig, read from its boot0)
-      - run: UBOOT_DEFCONFIG=rg28xx_lpddr4_defconfig UBOOT_SUFFIX=-rg28xx bash uboot/build.sh fel-boot
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          bash uboot/build.sh card-ddr4
+          bash uboot/build.sh card-ddr3
+          bash tools/test-bootcmd.sh
+          bash uboot/build.sh fel-boot
+          bash uboot/build.sh fel-reset
+          # RG28XX: its own DRAM values (uboot/rg28xx_lpddr4_defconfig, read from its boot0)
+          UBOOT_DEFCONFIG=rg28xx_lpddr4_defconfig UBOOT_SUFFIX=-rg28xx bash uboot/build.sh fel-boot
       - uses: actions/upload-artifact@v4
         with: {name: uboot, path: out/uboot/*.bin}
 
