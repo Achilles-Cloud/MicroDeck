@@ -1,6 +1,7 @@
 #!/bin/bash
-# Preflight menu, run by steam-session-x once per boot before Steam starts: a pad-driven list (mdeck-menu) with a countdown, so the usual switches
-# (desktop or Steam, Wi-Fi, sleep, GPU Direct3D, USB debugging, SSH, updates, power) can be set without a PC. Doing nothing for PREFLIGHT_SECONDS
+# Preflight menu, run by the session (steam-session-x or steam-session-gamescope-client) once per boot before Steam starts: a pad-driven
+# list (mdeck-menu) with a countdown, so the usual switches (desktop or Steam, Wi-Fi, gamescope or Xorg, sleep, GPU Direct3D and ARM64EC,
+# USB debugging, SSH, updates, power) can be set without a PC. Doing nothing for PREFLIGHT_SECONDS
 # starts Steam. On the first start with no network (Steam not installed yet) there is no countdown and Wi-Fi is highlighted.
 # Settings in /etc/steam-session.conf: PREFLIGHT=0 turns the menu off, PREFLIGHT_SECONDS=10 is the countdown.
 . /etc/steam-session.conf 2>/dev/null
@@ -34,6 +35,8 @@ online() { [ "$(nmcli -t -f STATE general 2>/dev/null)" = connected ]; }
 state() {  # current values, one per line, for the labels
   [ -f "${MDECK_SLEEP_FLAG:-/boot/firmware/nosleep}" ] && sleep_on=0 || sleep_on=1
   gpu=$(conf_value GPU_D3D); gpu=${gpu:-1}
+  arm64ec=$(conf_value D3D_ARM64EC); arm64ec=${arm64ec:-0}
+  session=$(conf_value SESSION); session=${session:-gamescope}
   blur=$(conf_value UI_BLUR); blur=${blur:-0}
   usb=$(active usb-gadget); ssh=$(active ssh)
 }
@@ -113,8 +116,10 @@ while :; do
     s=$(wifi_ssid)
     ids+=(wifi); labels+=("Wi-Fi: ${s:-not connected}")
   fi
-  ids+=(sleep gpu blur usb ssh net update reboot poweroff)
-  labels+=("Sleep: $(onoff $sleep_on)" "GPU Direct3D: $(onoff "$gpu")" "Steam menu blur: $(onoff "$blur")" "USB debugging (adb): $(onoff "$usb")"
+  if [ "$session" = xorg ]; then session_label=Xorg; else session_label=gamescope; fi
+  ids+=(session sleep gpu arm64ec blur usb ssh net update reboot poweroff)
+  labels+=("Session: $session_label" "Sleep: $(onoff $sleep_on)" "GPU Direct3D: $(onoff "$gpu")" "Direct3D ARM64EC: $(onoff "$arm64ec")"
+           "Steam menu blur: $(onoff "$blur")" "USB debugging (adb): $(onoff "$usb")"
            "SSH: $(onoff "$ssh")" "Network info" "Check for updates" "Restart" "Power off")
   items=
   first=0
@@ -140,7 +145,9 @@ while :; do
     desktop) mkdir -p "$HOME/.config/mdeck" && echo desktop >"$HOME/.config/mdeck/session"; exit 0 ;;
     wifi) wifi; online && [ "$first_setup" = 1 ] && sel=steam ;;
     sleep) if [ "$sleep_on" = 1 ]; then sudo -n /usr/local/sbin/mdeck-sleep off >/dev/null; else sudo -n /usr/local/sbin/mdeck-sleep on >/dev/null; fi ;;
+    session) if [ "$session" = xorg ]; then conf_set SESSION gamescope; else conf_set SESSION xorg; fi ;;
     gpu) toggle_conf GPU_D3D 1 ;;
+    arm64ec) toggle_conf D3D_ARM64EC 0 ;;
     blur) toggle_conf UI_BLUR 0 ;;
     usb) if [ "$usb" = 1 ]; then sudo -n systemctl stop usb-gadget; else sudo -n systemctl start usb-gadget; fi ;;
     ssh) if [ "$ssh" = 1 ]; then sudo -n systemctl disable --now ssh >/dev/null 2>&1; else sudo -n systemctl enable --now ssh >/dev/null 2>&1; fi ;;

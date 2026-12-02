@@ -1,0 +1,241 @@
+Author: MicroDeck
+Subject: composite device: Guide double tap sends Quick Access
+
+Handhelds whose only menu button is Guide (the Anbernic H700 family) have no way to open Steam's Quick Access menu on the
+emulated Steam Deck controller. With INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS set, two taps inside that window send Quick Access, one
+tap sends Guide once the window has passed, and holding Guide (past the window, or while pressing another button) holds Guide
+so Steam's chords keep working. Unset or 0, nothing changes.
+
+diff --git a/src/input/composite_device/command.rs b/src/input/composite_device/command.rs
+index 7c175de..0854503 100644
+--- a/src/input/composite_device/command.rs
++++ b/src/input/composite_device/command.rs
+@@ -23,6 +23,10 @@ use super::InterceptMode;
+ pub enum CompositeCommand {
+     AttachTargetDevices(HashMap<String, TargetDeviceClient>),
+     GetConfig(mpsc::Sender<CompositeDeviceConfig>),
++    /// The Guide button's tap or hold window ran out (its serial, to ignore stale timers).
++    GuideTapTimeout(u64),
++    /// Release the synthetic Guide tap and replay the input held back behind it.
++    GuideTapRelease,
+     GetCapabilities(mpsc::Sender<HashSet<Capability>>),
+     GetOutputCapabilities(mpsc::Sender<HashSet<OutputCapability>>),
+     GetDBusDevicePaths(mpsc::Sender<Vec<String>>),
+diff --git a/src/input/composite_device/mod.rs b/src/input/composite_device/mod.rs
+index 9781499..9412ce8 100644
+--- a/src/input/composite_device/mod.rs
++++ b/src/input/composite_device/mod.rs
+@@ -74,6 +74,27 @@ pub enum InterceptMode {
+ /// userspace to see a valid input.
+ const MIN_EVENT_TIME: Duration = Duration::from_millis(16);
+ 
++/// How long a synthetic Guide tap is held down.
++const GUIDE_TAP_PRESS_TIME: Duration = Duration::from_millis(50);
++
++/// The Guide button with INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS set, for handhelds whose only menu button is Guide: two taps within the
++/// window send Quick Access, one tap sends Guide once the window has passed, and holding it (past the window, or while pressing
++/// another button) holds Guide, so Steam's chords still work.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++enum GuideTap {
++    Idle,
++    /// Down, not yet a hold.
++    Down,
++    /// Released once, waiting for a second tap.
++    Up,
++    /// Guide held on the target.
++    Held,
++    /// Quick Access held on the target.
++    Double,
++    /// A synthetic Guide tap is down; other input waits behind it.
++    Clicking,
++}
++
+ /// A [CompositeDevice] represents any number source input devices that
+ /// can translate input to any target devices
+ #[derive(Debug)]
+@@ -117,6 +138,13 @@ pub struct CompositeDevice {
+     emitted_mappings: HashSet<String>,
+     /// Mode defining how inputs should be routed
+     intercept_mode: InterceptMode,
++    /// The Guide button's double-tap window, when INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS sets one (see [GuideTap])
++    guide_tap_window: Option<Duration>,
++    guide_tap: GuideTap,
++    /// Bumped whenever a Guide timer is armed or the state moves on, so older timers are ignored
++    guide_tap_serial: u64,
++    /// Input that arrived while a synthetic Guide tap was down, replayed after its release
++    guide_tap_queue: Vec<NativeEvent>,
+     /// Transmit channel for sending commands to this composite device
+     tx: mpsc::Sender<CompositeCommand>,
+     /// Receiver channel for listening for commands
+@@ -206,6 +234,14 @@ impl CompositeDevice {
+             translated_recent_events: HashSet::new(),
+             emitted_mappings: HashSet::new(),
+             intercept_mode: InterceptMode::None,
++            guide_tap_window: std::env::var("INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS")
++                .ok()
++                .and_then(|ms| ms.parse::<u64>().ok())
++                .filter(|ms| *ms > 0)
++                .map(Duration::from_millis),
++            guide_tap: GuideTap::Idle,
++            guide_tap_serial: 0,
++            guide_tap_queue: Vec::new(),
+             tx: tx.clone(),
+             rx,
+             manager: manager.clone(),
+@@ -542,6 +578,16 @@ impl CompositeDevice {
+                     CompositeCommand::RemoveRecentEvent(cap) => {
+                         self.translated_recent_events.remove(&cap);
+                     }
++                    CompositeCommand::GuideTapTimeout(serial) => {
++                        if let Err(e) = self.guide_tap_timeout(serial).await {
++                            log::error!("Failed to handle the Guide tap timeout: {e:?}");
++                        }
++                    }
++                    CompositeCommand::GuideTapRelease => {
++                        if let Err(e) = self.guide_tap_release().await {
++                            log::error!("Failed to release the Guide tap: {e:?}");
++                        }
++                    }
+                     CompositeCommand::SetInterceptActivation(activation_caps, target_cap) => {
+                         self.set_intercept_activation(activation_caps, target_cap)
+                     }
+@@ -951,6 +997,139 @@ impl CompositeDevice {
+ 
+     /// Translate and write the given event to the appropriate target devices
+     async fn handle_event(&mut self, event: NativeEvent) -> Result<(), Box<dyn Error>> {
++        if self.guide_tap_window.is_some() && self.guide_tap_event(&event).await? {
++            return Ok(());
++        }
++        self.handle_event_inner(event).await
++    }
++
++    /// Runs the Guide button through [GuideTap]; returns whether the event was taken.
++    async fn guide_tap_event(&mut self, event: &NativeEvent) -> Result<bool, Box<dyn Error>> {
++        if self.guide_tap == GuideTap::Clicking {
++            self.guide_tap_queue.push(event.clone());
++            return Ok(true);
++        }
++
++        let guide = Capability::Gamepad(Gamepad::Button(GamepadButton::Guide));
++        if event.as_capability() == guide {
++            match (self.guide_tap, event.pressed()) {
++                (GuideTap::Idle, true) => {
++                    self.guide_tap = GuideTap::Down;
++                    self.guide_tap_arm();
++                }
++                (GuideTap::Down, false) => {
++                    self.guide_tap = GuideTap::Up;
++                    self.guide_tap_arm();
++                }
++                (GuideTap::Up, true) => {
++                    self.guide_tap = GuideTap::Double;
++                    self.guide_tap_serial += 1;
++                    self.guide_tap_emit(GamepadButton::QuickAccess, true).await?;
++                }
++                (GuideTap::Double, false) => {
++                    self.guide_tap = GuideTap::Idle;
++                    self.guide_tap_emit(GamepadButton::QuickAccess, false).await?;
++                }
++                (GuideTap::Held, false) => {
++                    self.guide_tap = GuideTap::Idle;
++                    self.guide_tap_emit(GamepadButton::Guide, false).await?;
++                }
++                _ => (),
++            }
++            return Ok(true);
++        }
++
++        // Another button pressed while the Guide button is undecided.
++        if matches!(event.get_value(), InputValue::Bool(true)) {
++            match self.guide_tap {
++                // With the Guide button down: a Steam chord, so Guide is held first.
++                GuideTap::Down => {
++                    self.guide_tap = GuideTap::Held;
++                    self.guide_tap_serial += 1;
++                    self.guide_tap_emit(GamepadButton::Guide, true).await?;
++                }
++                // Within the double-tap window: the single tap goes first, this button after its release.
++                GuideTap::Up => {
++                    self.guide_tap_click().await?;
++                    self.guide_tap_queue.push(event.clone());
++                    return Ok(true);
++                }
++                _ => (),
++            }
++        }
++        Ok(false)
++    }
++
++    /// Starts the double-tap window; a [CompositeCommand::GuideTapTimeout] ends it unless the state moved on.
++    fn guide_tap_arm(&mut self) {
++        let Some(window) = self.guide_tap_window else {
++            return;
++        };
++        self.guide_tap_serial += 1;
++        let serial = self.guide_tap_serial;
++        let tx = self.tx.clone();
++        tokio::task::spawn(async move {
++            tokio::time::sleep(window).await;
++            if let Err(e) = tx.send(CompositeCommand::GuideTapTimeout(serial)).await {
++                log::error!("Failed to send the Guide tap timeout: {e:?}");
++            }
++        });
++    }
++
++    async fn guide_tap_timeout(&mut self, serial: u64) -> Result<(), Box<dyn Error>> {
++        if serial != self.guide_tap_serial {
++            return Ok(());
++        }
++        match self.guide_tap {
++            // Still down after the window: a hold.
++            GuideTap::Down => {
++                self.guide_tap = GuideTap::Held;
++                self.guide_tap_emit(GamepadButton::Guide, true).await?;
++            }
++            // No second tap: one Guide tap.
++            GuideTap::Up => self.guide_tap_click().await?,
++            _ => (),
++        }
++        Ok(())
++    }
++
++    /// Presses Guide now and releases it after [GUIDE_TAP_PRESS_TIME], so the target reports both.
++    async fn guide_tap_click(&mut self) -> Result<(), Box<dyn Error>> {
++        self.guide_tap = GuideTap::Clicking;
++        self.guide_tap_serial += 1;
++        self.guide_tap_emit(GamepadButton::Guide, true).await?;
++        let tx = self.tx.clone();
++        tokio::task::spawn(async move {
++            tokio::time::sleep(GUIDE_TAP_PRESS_TIME).await;
++            if let Err(e) = tx.send(CompositeCommand::GuideTapRelease).await {
++                log::error!("Failed to send the Guide tap release: {e:?}");
++            }
++        });
++        Ok(())
++    }
++
++    async fn guide_tap_release(&mut self) -> Result<(), Box<dyn Error>> {
++        if self.guide_tap != GuideTap::Clicking {
++            return Ok(());
++        }
++        self.guide_tap = GuideTap::Idle;
++        self.guide_tap_emit(GamepadButton::Guide, false).await?;
++        // In arrival order; a Guide press among them starts the state machine again.
++        for event in std::mem::take(&mut self.guide_tap_queue) {
++            if !self.guide_tap_event(&event).await? {
++                self.handle_event_inner(event).await?;
++            }
++        }
++        Ok(())
++    }
++
++    async fn guide_tap_emit(&mut self, button: GamepadButton, pressed: bool) -> Result<(), Box<dyn Error>> {
++        let cap = Capability::Gamepad(Gamepad::Button(button));
++        self.handle_event_inner(NativeEvent::new(cap, InputValue::Bool(pressed)))
++            .await
++    }
++
++    async fn handle_event_inner(&mut self, event: NativeEvent) -> Result<(), Box<dyn Error>> {
+         let source_pressed = event.pressed();
+         // Track the delay for chord events.
+         let mut sleep_time = 0;

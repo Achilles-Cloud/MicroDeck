@@ -27,6 +27,10 @@ jobs:
     uses: ./.github/workflows/inputplumber.yml
   mesa:
     uses: ./.github/workflows/mesa.yml
+  gamescope:
+    uses: ./.github/workflows/gamescope.yml
+  mangohud:
+    uses: ./.github/workflows/mangohud.yml
 
   uboot:
     runs-on: ubuntu-24.04
@@ -44,7 +48,7 @@ jobs:
         with: {name: uboot, path: out/uboot/*.bin}
 
   rootfs:
-    needs: [kernel, inputplumber, mesa]
+    needs: [kernel, inputplumber, mesa, gamescope, mangohud]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -67,12 +71,18 @@ jobs:
         with: {name: inputplumber, path: out/dl-inputplumber}
       - uses: actions/download-artifact@v4
         with: {name: mesa, path: out/dl-mesa}
-      - name: Our kernel (7.2.0-mdeck), InputPlumber and patched Mesa packages, where the image build looks for them
+      - uses: actions/download-artifact@v4
+        with: {name: gamescope, path: out/dl-gamescope}
+      - uses: actions/download-artifact@v4
+        with: {name: mangohud, path: out/dl-mangohud}
+      - name: Our kernel (7.2.0-mdeck), InputPlumber, patched Mesa packages, gamescope and mangoapp, where the image build looks for them
         run: |
           mkdir -p cache/kernel cache/inputplumber
           tar -xJf out/dl-kernel/kernel.tar.xz -C cache/kernel
           tar -xJf out/dl-inputplumber/inputplumber.tar.xz -C cache/inputplumber
           tar -xf out/dl-mesa/mesa-debs.tar -C cache
+          mkdir -p cache/gamescope && tar -xJf out/dl-gamescope/gamescope.tar.xz -C cache/gamescope
+          mkdir -p cache/mangohud && tar -xJf out/dl-mangohud/mangohud.tar.xz -C cache/mangohud
       # Release builds carry no SSH key or Wi-Fi profile: adb over USB until the user adds them.
       - run: mkdir -p secrets/nm && touch secrets/authorized_keys
       - run: bash tools/build-rootfs.sh

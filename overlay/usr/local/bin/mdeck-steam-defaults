@@ -1,7 +1,8 @@
 #!/bin/sh
 # Started in the background by run-steam.sh on every Steam start; needs the DevTools port (CDP_PORT).
 # 1. As soon as Steam's UI answers: make the ARMv8.0 Proton the default compatibility tool, unless one was chosen.
-# 2. After sign-in, once Big Picture's library shows: apply /usr/local/share/mdeck/steam-defaults.js.
+# 2. After sign-in, once Big Picture's library shows: in a gamescope session the display scale, then
+#    /usr/local/share/mdeck/steam-defaults.js.
 # One copy at a time: the lock is released when it exits.
 exec 8>"${XDG_RUNTIME_DIR:-/tmp}/mdeck-steam-defaults.lock"
 flock -n 8 || exit 0
@@ -16,4 +17,9 @@ fi
 # Steam maps every game it installs to Valve's Proton (LSE atomics, dies here); keep ours.
 pgrep -f '[s]xx-compat-default' >/dev/null || mdeck-compat-default >>"$HOME/steam-run.log" 2>&1 &
 until mdeck eval 'location.pathname' 2>/dev/null | grep -q '/library'; do sleep 10; done
+# Under gamescope Big Picture scales itself by the panel's DPI (1.48 on these 640x480 screens), which leaves room for little
+# more than the hero banner. 0.68 is what Steam picks under Xorg (96 dpi), so both sessions show the same layout. Steam keeps
+# the choice, but ignores it before the library shows.
+[ "${MDECK_GAMESCOPE:-0}" = 1 ] && mdeck eval 'SteamClient.Window.SetGamepadUIAutoDisplayScale(false); SteamClient.Window.SetGamepadUIManualDisplayScaleFactor(0.68)' \
+  >/dev/null 2>&1 && echo "mdeck-steam-defaults: display scale 0.68"
 mdeck eval "$(cat /usr/local/share/mdeck/steam-defaults.js)" 2>&1 | tail -1 | sed 's/^/mdeck-steam-defaults: /'

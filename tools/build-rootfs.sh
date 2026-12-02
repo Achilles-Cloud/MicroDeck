@@ -16,7 +16,7 @@ REGISTRY=${REGISTRY,,}
 # A CRLF script or config in the image breaks at boot (`/bin/sh^M`); Windows editors and Python's text mode write them.
 crlf=$(find overlay rootfs debug -type f -exec grep -lU "$(printf '\r')" {} + 2>/dev/null || true)
 [ -z "$crlf" ] || { echo "CRLF line endings in: $crlf"; exit 1; }
-mkdir -p out cache/mesa-debs
+mkdir -p out cache/mesa-debs cache/gamescope cache/mangohud
 
 # Everything the base layers read: the Dockerfile, LSE-Emu's source and the ROCKNIX download that supplies modules.
 hash=$(cat rootfs/Dockerfile rootfs/src/lse_emu.c tools/fetch-rocknix.sh | tr -d '\r' | sha256sum | cut -c1-12)

@@ -1,0 +1,30 @@
+From: MicroDeck
+Subject: arm64: dts: allwinner: h616: put the display mixers behind the IOMMU
+
+The DE33 display engine is IOMMU master 0, as on the H6, whose mixers carry
+the same property. Without it the display can only scan out physically
+contiguous (CMA) buffers, so it cannot import a dma-buf that Panfrost or
+PanVK allocated: gamescope's DRM backend failed every import with
+drmPrimeFDToHandle -EINVAL. sun8i_mixer_bind moves the DRM device behind the
+IOMMU when a mixer has this property.
+
+Applied after ROCKNIX's H700 patches, which add the display engine nodes.
+
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi
+@@ -193,6 +193,7 @@
+ 				clock-names = "bus", "mod";
+ 				resets = <&display_clocks RST_MIXER0>;
+ 				allwinner,planes = <&planes>;
++				iommus = <&iommu 0>;
+
+ 				ports {
+ 					#address-cells = <1>;
+@@ -217,6 +218,7 @@
+ 				clock-names = "bus", "mod";
+ 				resets = <&display_clocks RST_MIXER1>;
+ 				allwinner,planes = <&planes>;
++				iommus = <&iommu 0>;
+
+ 				ports {
+ 					#address-cells = <1>;

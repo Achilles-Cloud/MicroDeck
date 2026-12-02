@@ -1,0 +1,26 @@
+#!/bin/sh
+# The default session: gamescope drives the display through PanVK with Steam inside it, started as SteamOS's gamescope-session does
+# (ChimeraOS gamescope-session-plus and its Steam session): two Xwayland servers, Steam on the first and games on the second
+# (gamescope then sets STEAM_MULTIPLE_XWAYLANDS and STEAM_GAME_DISPLAY_0). Steam's overlays (Quick Access, the menus) take focus on
+# its own server, so a game never sees a focus loss, which Wine answers by minimizing a fullscreen window.
+# gamescope opens the display through the logind session steam-session.service starts. PanVK on the Mali-G31 (Bifrost v7) needs
+# Mesa's PAN_I_WANT_A_BROKEN_VULKAN_DRIVER; the client script drops it for Steam.
+# gamescope turns a sideways-mounted panel (RG28XX) from the connector's "panel orientation" itself; PANEL_ROTATE overrides it.
+. /etc/steam-session.conf
+gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
+export PATH=/opt/gamescope/bin:$PATH
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+# from gamescope-session-plus and its Steam session
+export SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
+export QT_IM_MODULE=steam GTK_IM_MODULE=Steam
+# Steam writes the performance overlay level here and mangoapp (started by the client script) draws it
+export MANGOHUD_CONFIGFILE=$(mktemp "$XDG_RUNTIME_DIR/mangohud.XXXXXXXX")
+export MANGOHUD_PRESETSFILE=/usr/local/share/mdeck/mangohud-presets.conf
+set --
+case ${PANEL_ROTATE:-} in
+  normal|left|right) set -- --force-orientation "$PANEL_ROTATE" ;;
+  inverted) set -- --force-orientation upsidedown ;;
+esac
+exec env PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES="$gpu_d3d/icd.json" \
+  gamescope --backend drm --steam --xwayland-count 2 --hide-cursor-delay 3000 --fade-out-duration 200 "$@" \
+  -- /usr/local/bin/steam-session-gamescope-client

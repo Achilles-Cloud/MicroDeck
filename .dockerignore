@@ -3,6 +3,8 @@ cache/*
 !cache/kernel
 !cache/inputplumber
 !cache/mesa-debs
+!cache/gamescope
+!cache/mangohud
 out/
 .git
 secrets/id_ed25519*

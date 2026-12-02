@@ -1,6 +1,9 @@
 #!/bin/sh
 # Runs as root before the Steam session starts.
 . /etc/steam-session.conf
+# The session's terminal shows for a moment whenever the session restarts: blank it, so boot and kernel messages it collected (written
+# while the session drew over it) do not flash up.
+printf '\033[H\033[2J\033[3J' >/dev/tty7 2>/dev/null
 chmod 666 /dev/uinput 2>/dev/null
 # H616 codec defaults to about -42 dB (DAC and line out each attenuate); keep the hardware stages at
 # 0 dB and leave volume to PipeWire/Steam.

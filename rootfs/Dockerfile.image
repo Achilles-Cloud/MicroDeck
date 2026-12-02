@@ -31,6 +31,11 @@ COPY cache/inputplumber/ /
 # builds that did not fetch them, which keep the base's packages.
 COPY cache/mesa-debs/ /tmp/mesa-debs/
 RUN if ls /tmp/mesa-debs/*.deb >/dev/null 2>&1; then dpkg -i /tmp/mesa-debs/*.deb; fi && rm -rf /tmp/mesa-debs
+# gamescope 3.17.0 with DuoDeck's PanVK patches (CI-built, .github/workflows/gamescope.yml) in /opt/gamescope, for SESSION=gamescope.
+# Empty in local builds that did not fetch it.
+COPY cache/gamescope/ /
+# mangoapp (CI-built, .github/workflows/mangohud.yml) in /opt/mangohud: Steam's performance overlay under gamescope.
+COPY cache/mangohud/ /
 COPY secrets/authorized_keys /root/.ssh/authorized_keys
 COPY secrets/authorized_keys /home/steam/.ssh/authorized_keys
 COPY secrets/nm/ /etc/NetworkManager/system-connections/

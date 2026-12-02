@@ -645,3 +645,135 @@ The shipped Mesa against Debian's own 26.1.6 backport on the device (stock `libg
 | `buffer:update-method=map` | 70, 71, 71 | 75, 77, 76 (+7 %) |
 | `texture` | 862, 872, 863 | 897, 898, 903 (+4 %) |
 | page faults per run | 1.27-1.30 million | 9,800-10,200 |
+
+### gamescope on PanVK (the default session; `SESSION=xorg` or the preflight menu for Xorg)
+gamescope 3.17.0, built for trixie in CI (`.github/workflows/gamescope.yml`) with DuoDeck's PanVK patches 0001-0006 by Producdevity and
+our 0007 and 0008, shipped in `/opt/gamescope` with the newer libdrm, libwayland, xkbcommon and pixman it needs. Measured on the RG40XX-H.
+
+- **The display could not show GPU buffers.** Every import failed with `drmPrimeFDToHandle: Invalid argument`: the DE33 mixers were
+  not behind the IOMMU, so the display took only physically contiguous (CMA) buffers, and Panfrost's are not. With
+  `iommus = <&iommu 0>` on both mixers (as on the H6; `kernel/patches/linux/0001-...`) imports work and the Xorg session is
+  unaffected, with no IOMMU faults. On `display-engine` alone the mixers' own buffers kept physical addresses and faulted 60 times a
+  second.
+- **Direct scanout is free:** fullscreen `glxgears` at 640x480 ran at 60 fps with the GPU at its lowest clock, the client's buffer on
+  plane 1. Steam's UI, Geometry Wars and Hotline Miami are all scanned out like this, and the Steam menu over a game gets a second
+  plane (no composition). `mdeck-gametest` passes for both games.
+- **Composition was slow, now fits a refresh for one layer:** a single 640x480 layer took 20-24 ms from wake-up to commit, so a frame
+  reached the panel every third refresh (20 fps). Panfrost's fdinfo (with `profiling` on) showed GPU time: the compute engine busy
+  23 ms per frame. `tools/vkcompbench.c` runs gamescope's own composite shader with its descriptor set on PanVK and reproduced the
+  23.1 ms; a plain sample and store of the same frame is 1.0 ms, the format-less store costs nothing, and nine `pow` sRGB curves cost
+  5 ms. With the LUTs unbound the shader takes 7.6 ms, so colour management was two thirds of it: the shaper and blend curves
+  around the LUTs (a decode and encode round trip each) and the tetrahedral 3D LUT (four fetches and a branch).
+  `--disable-color-management` only concerns the display's own colour hardware and keeps the LUTs. Our patch 0008 leaves a single
+  layer in the output encoding, reads an 8-bit sRGB layer through its raw view, and samples the 3D LUT trilinearly:
+
+  | 640x480, one layer through the LUTs | before | 0008 |
+  |---|---|---|
+  | gamescope's composite (bench) | 23.1 ms | 8.5 ms |
+  | rotated (`--force-orientation left`) | 17.4 ms | 6.8 ms |
+  | two layers | 41.5 ms | 38.4 ms |
+
+  Live, fullscreen `glxgears` under `--force-orientation left` went from 20 to 59-60 fps (compute engine busy 509 ms a second). Two or
+  more composited layers are still slow; the display puts them on planes where it can (the Steam menu over a game).
+- **A smaller window was always composited:** the H700 display driver rejected every scaled plane (`-ERANGE` from each test commit,
+  seen with `gamescopectl log_liftoff debug`): ROCKNIX's DE33 planes driver set `scaler_mask = 0` ("driver needs improvements"),
+  although its UI layers already program each channel's VSU through the VI scaler code. With the scalers advertised
+  (`kernel/patches/linux/0002-...`) a 320x240 window fills the panel from plane 1 (source 320x240, destination 640x480) at 60 fps
+  instead of 20, and a 300x300 one is letterboxed on the plane (480x480+80+0) at 60 fps.
+- **Rotated panels** (the RG28XX's sideways 480x640) run under gamescope, which turns the picture from the connector's panel
+  orientation (`PANEL_ROTATE` maps to `--force-orientation`). The display cannot rotate a plane, so every frame is composited: 20 fps
+  before 0008, 59-60 fps with it for a fullscreen client on the RG40XX-H with `--force-orientation left`.
+- **IOMMU faults at plane changes:** DE33 has no global double-buffer register (mainline skips `SUN8I_MIXER_GLOBAL_DBUFF` on it; the BSP
+  uses its register configuration queue instead), and a layer's address waits for vblank while its size, pitch and scaler apply at
+  once. When a scaled plane changes (a 320x240 or 300x300 window ending, the console coming back), the display reads one frame of the
+  old buffer with the new geometry, past its end: `Page fault for 0x...ff54c000 (master 0)`, one page beyond a 320x240 buffer.
+  Without the IOMMU this read whatever memory followed. One frame, at changes only; the kernel's error print landed on the panel's
+  text console between sessions, so `/etc/sysctl.d/92-console-quiet.conf` keeps errors off the console once the system is up.
+- **Shader warm-up:** gamescope compiles every composite variant in a background thread. Here one A53 core ran for more than 15 minutes
+  (in the Bifrost register allocator) without finishing. Variants are also compiled on first use, so 0007 runs the warm-up at
+  `SCHED_IDLE`.
+- **Steam's scale:** under gamescope Big Picture scales itself by the panel's physical DPI (81x61 mm, `--force-device-scale-factor=1.48`),
+  which left room for little more than the hero banner. `mdeck-steam-defaults` sets 0.68, what Steam picks under Xorg (96 dpi); Steam
+  ignores the call before the library shows.
+
+Fresh boot each, Big Picture's home, same scale, `tools/sessbench.sh` (idle 60 s after 2 min, then 30 s of D-pad presses):
+
+| | Xorg | gamescope |
+|---|---|---|
+| boot to home | 85 s | 82 s (164 s on the first start, shader cache empty) |
+| idle CPU, all cores | 4.0 % | 3.0 % |
+| MemAvailable | 472 MB | 410 MB |
+| swap (zram) used | 584 MB | 653 MB |
+| navigating: Steam's frames | 10.6/s | 10.4/s |
+| navigating: web helper, system | 200 %, 82 % | 198 %, 81 % |
+
+Equal for Steam's UI, about 60 MB more memory; with the plane scalers, games below the panel's size are scanned out as well. gamescope
+is the default (SteamOS's own session, the Steam menu over a game on its own plane); `SESSION=xorg` in `/etc/steam-session.conf`, or
+"Session" in the preflight menu, switches back. Choosing it there ends the running session and systemd starts the other.
+
+The SDIO Wi-Fi chip failed to start at one boot in seven during these tests ("mmc2: Failed to initialize a non-removable card", no
+`wlan0`); unbinding and binding `4021000.mmc` started it. `mdeck-wifi-retry` now does that once per boot when `wlan0` is missing.
+
+### Quick Access from the menu button (InputPlumber 0007)
+The H700 pads have one menu button, `BTN_MODE`, which InputPlumber sends as the Deck's Steam button; the Deck's own Quick Access
+button has no counterpart, and the Steam + A chord did not open it. With `INPUTPLUMBER_GUIDE_DOUBLE_TAP_MS=250`, checked by writing key
+events into the pad's evdev node and reading the Deck controller's input reports (`hidraw`, button bytes 8-15):
+
+| on the pad | in the Deck reports |
+|---|---|
+| one tap | Steam, 51 ms, once the 250 ms window has passed: the main menu opens |
+| two taps | Quick Access (byte 14, 0x04) while the second tap is held: Quick Settings opens, no main menu first |
+| held 1.5 s | Steam down 250 ms after the press, up on release |
+| held, A after 100 ms | Steam and A in the same report, so the chord reaches Steam |
+| tap, A 100 ms later | Steam tap first, A after its release (no accidental chord) |
+
+### Quick Access over a game minimized the game (one Xwayland)
+With one Xwayland, opening Quick Access over Geometry Wars moved X focus to Steam's "Big Picture Mode" window, where it stayed after
+Quick Access closed, and Wine reacts to a fullscreen window losing focus by minimizing it. SteamOS's session (ChimeraOS
+`gamescope-session-plus`, `XWAYLAND_COUNT=2`) runs gamescope with `--xwayland-count 2`: gamescope then sets `STEAM_MULTIPLE_XWAYLANDS=1`
+and `STEAM_GAME_DISPLAY_0` to the second server (`src/main.cpp`), Steam starts games there, and its overlays take focus on its own
+server only. `steam-session-gamescope` now does the same, with that session's `SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0` and Steam's input
+method modules. Geometry Wars on `:1` keeps X focus and stays mapped at 640x480 with Quick Access open and after it closes, and
+`mdeck-gametest` passes for Geometry Wars and Hotline Miami.
+
+The IOMMU faults kept showing between sessions after `92-console-quiet.conf` although none were new: the session's terminal (tty7) held
+the lines written before it, and shows whenever the session restarts. `steam-session-prep` now blanks tty7 before every start.
+
+### Black behind Quick Access: Steam's UI on the CPU
+With Quick Access open the game was black around it. `tools/drmgrab.c` (run as root on the handheld) reads back every plane the
+display scans out through DRM (GETFB2 and PRIME), writes each as a PNG with alpha statistics, blends them as the display does into
+`composite.png`, and prints the DE33 layer registers. It showed the game intact on plane 0 (VI channel, XRGB, no zero X bytes) and
+Steam's overlay on plane 1 (ARGB) 100 % opaque, 65 % black: Steam painted its window black where it is transparent on SteamOS.
+`CEF_GPU=0` (`-cef-disable-gpu -cef-disable-gpu-compositing`) does that: Chromium's software compositor gives the window no
+transparency. With GPU compositing the same window is 63 % fully transparent and the game shows beside Quick Access. The gamescope
+session now always runs Steam's UI on the GPU, as SteamOS does; `CEF_GPU` still chooses for the Xorg session. The first opening after
+a session start took about 8 s to paint the panel. A kernel change to the VI layer's alpha mode, made first on a guess, was reverted:
+the register changed, the picture did not.
+
+    adb shell 'cc -O2 -o /tmp/drmgrab drmgrab.c $(pkg-config --cflags --libs libdrm libpng) && /tmp/drmgrab /tmp/grab'
+    adb pull /tmp/grab/composite.png
+
+### Steam's performance overlay (mangoapp)
+Steam draws its performance overlay levels through mangoapp, which gamescope-session-plus starts beside Steam with
+`MANGOHUD_CONFIGFILE` pointing at a file Steam rewrites (`preset=N`). MangoHud v0.8.4's mangoapp is built in CI
+(`.github/workflows/mangohud.yml`) and kept running by `steam-session-gamescope-client`. MangoHud's own level 2 bar (horizontal,
+20 table columns) ran past 640 px; `MANGOHUD_PRESETSFILE` (`/usr/local/share/mdeck/mangohud-presets.conf`) inherits each level and
+sets a 12 px font and drops VRAM and CPU/GPU power, which the H700 cannot measure (no powercap, shared memory). Level 2 then fits:
+FPS, frame time, CPU, GPU, RAM. GPU load read 0% until panfrost's `profiling` switch was on: only then does fdinfo carry the
+`drm-engine-*` busy times MangoHud reads (`60-panfrost-profiling.rules`). Geometry Wars' attract mode, alternating the switch
+three times for 8 s each from mangoapp's own log: 48.0/31.3/28.1 fps off, 31.8/36.9/42.4 on, no cost above the scene's variance.
+
+### What Steam's UI on the GPU costs in the gamescope session
+Fresh boot per run, `tools/sessbench.sh` at Big Picture's home, then Geometry Wars launched with `RunGame` and sampled 30 s after it
+took focus; the software runs patched `run-steam.sh` to keep `-cef-disable-gpu -cef-disable-gpu-compositing`:
+
+| | GPU (2 runs) | software (2 runs) |
+| --- | --- | --- |
+| MemAvailable at home | 379, 384 MB | 400, 398 MB |
+| steamwebhelper PSS at home | 165 MB | 273, 248 MB |
+| navigating Big Picture | 10.3, 11.0 frames/s | 9.3, 8.8 frames/s |
+| MemAvailable, game in front | 157, 149 MB | 183 MB (one clean sample) |
+
+The web helper's own memory drops on the GPU because its layers move into panfrost buffers, which `MemAvailable` still counts: the
+GPU costs about 20 MB at home and 30 MB in game, and navigates about 15 % faster. It stays, since only GPU compositing gives Steam's
+overlays their transparency.
