@@ -18,7 +18,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -i --privileged \
   -v "$(win "$(pwd)"):/w" -e BASE="$BASE" -e RK="$RK" -e OUT="$OUT" debian:trixie bash -s <<'EOS'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null && apt-get install -y -qq mtools squashfs-tools rsync e2fsprogs fdisk >/dev/null 2>&1
+apt-get update -qq >/dev/null && apt-get install -y -qq mtools squashfs-tools rsync e2fsprogs fdisk kmod >/dev/null 2>&1
 cd /w
 img=/tmp/out.img
 echo "== base image"
@@ -67,7 +67,8 @@ rsync -a --ignore-existing "$base/firmware/" /mnt/r/lib/firmware/
 [ -d out/rk3566-modules ] || { echo "no out/rk3566-modules: run kernel/build-rk3566-modules.sh"; exit 1; }
 krel=$(ls /tmp/rk/sys/usr/lib/kernel-overlays/base/lib/modules)
 mkdir -p /mnt/r/lib/modules/$krel/extra && cp out/rk3566-modules/*/*.ko /mnt/r/lib/modules/$krel/extra/
-for d in /mnt/r/lib/modules/*/; do depmod -b /mnt/r "$(basename "$d")" 2>/dev/null || true; done
+depmod -b /mnt/r "$krel"
+grep -q '^extra/vhci-hcd.ko:' /mnt/r/lib/modules/$krel/modules.dep || { echo "depmod left the extra modules out of modules.dep"; exit 1; }
 df -h /mnt/r | tail -1
 umount /mnt/r
 mkdir -p "$(dirname "$OUT")" && cp $img "$OUT"
