@@ -1,13 +1,14 @@
 # MicroDeck
 
 Steam on cheap handhelds. MicroDeck is a flashable SD-card OS that boots straight into Steam's Big Picture mode, SteamOS-style,
-on Anbernic's Allwinner H700 handhelds, and early on the Rockchip RK3566 RG ARC. It runs Valve's native arm64 Steam client, and plays
+on Anbernic's Allwinner H700 handhelds, and early on Rockchip RK3566 handhelds (tested on the RG ARC-S). It runs Valve's native arm64 Steam client, and plays
 Windows games through Proton and Linux x86 games through FEX.
 
 There is one image per chip. On the H700 one image runs on every Anbernic model; you name yours in `model.txt` on the card. Most
 units have DDR4 memory and use `microdeck-h700-ddr4.img.xz`. A few (some RG35XX 2024 and Plus units) have DDR3: if the DDR4 card
 leaves the screen dark, use `microdeck-h700-ddr3.img.xz`. A wrong choice gives a black screen and no harm, so keep your stock card.
-The RG ARC-S and ARC-D use `microdeck-rk3566.img.xz` and find their model themselves.
+RK3566 handhelds use `microdeck-rk3566.img.xz`, which finds the model by itself (ROCKNIX's boot loader); only the RG ARC-S has been
+tried so far.
 
 | Handheld | `model=` | Wi-Fi |
 |---|---|---|

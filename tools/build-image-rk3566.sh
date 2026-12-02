@@ -1,8 +1,9 @@
 #!/bin/bash
-# MicroDeck for Anbernic's RK3566 handhelds (RG ARC-S and ARC-D first), made from a finished H700 image: the root filesystem is the
-# same, the RK3566 parts come from a ROCKNIX RK3566 image:
-#   - its boot loader (idbloader at sector 64, U-Boot at 8 MiB; it detects the model and picks the device tree from FDTDIR),
-#   - its kernel and device trees on the boot partition,
+# MicroDeck for RK3566 handhelds, made from a finished H700 image: the root filesystem is the same, the RK3566 parts come from a ROCKNIX
+# RK3566 image:
+#   - its boot loader (idbloader at sector 64, U-Boot at 8 MiB), which detects the handheld and names its device tree,
+#   - its kernel and device trees on the boot partition, laid out as ROCKNIX does (flat under FDTDIR: U-Boot asks for a bare file name,
+#     and falls back to its built-in rockchip/rk3566-anbernic-rg353p.dtb, a black panel on the RG ARC, when that is missing),
 #   - its kernel modules and firmware in the root.
 #   tools/build-image-rk3566.sh     after tools/build-image.sh, tools/fetch-rocknix-rk3566.sh and kernel/build-rk3566-modules.sh;
 #                                   writes out/microdeck-rk3566.img
@@ -17,7 +18,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -i --privileged \
   -v "$(win "$(pwd)"):/w" -e BASE="$BASE" -e RK="$RK" -e OUT="$OUT" debian:trixie bash -s <<'EOS'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null && apt-get install -y -qq mtools squashfs-tools rsync e2fsprogs fdisk >/dev/null 2>&1
+apt-get update -qq >/dev/null && apt-get install -y -qq mtools squashfs-tools rsync e2fsprogs fdisk kmod >/dev/null 2>&1
 cd /w
 img=/tmp/out.img
 echo "== base image"
@@ -39,9 +40,8 @@ mdeltree -i /tmp/p1.img ::/dtbs ::/extlinux 2>/dev/null || true
 mdel -i /tmp/p1.img ::/KERNEL ::/model.txt 2>/dev/null || true
 mmd -i /tmp/p1.img ::/extlinux
 mcopy -i /tmp/p1.img /tmp/rk/KERNEL ::/KERNEL
-# U-Boot's fdtfile is rockchip/<board>.dtb, looked up under FDTDIR
-mmd -i /tmp/p1.img ::/device_trees ::/device_trees/rockchip
-mcopy -i /tmp/p1.img /tmp/rk/device_trees/*.dtb ::/device_trees/rockchip/
+mmd -i /tmp/p1.img ::/device_trees
+mcopy -i /tmp/p1.img /tmp/rk/device_trees/*.dtb ::/device_trees/
 # ROCKNIX's RK3566 kernel unpacks no gzip initramfs (it took the file for an old-style initrd): ship it uncompressed
 mcopy -i /tmp/p1.img ::/initrd.cpio.gz /tmp/initrd.cpio.gz && gzip -dc /tmp/initrd.cpio.gz > /tmp/initrd.cpio
 mdel -i /tmp/p1.img ::/initrd.cpio.gz && mcopy -i /tmp/p1.img /tmp/initrd.cpio ::/initrd.cpio
@@ -52,7 +52,7 @@ LABEL microdeck
   LINUX /KERNEL
   INITRD /initrd.cpio
   FDTDIR /device_trees
-  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=microdeck-rg-arc
+  APPEND root=PARTUUID=53544d52-02 rootwait rw init=/lib/systemd/systemd console=ttyS2,1500000 console=tty0 panic=10 oops=panic quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0 fsck.repair=yes systemd.hostname=microdeck-rk3566
 EOF
 mcopy -i /tmp/p1.img /tmp/extlinux.conf ::/extlinux/extlinux.conf
 mdir -i /tmp/p1.img ::/
@@ -67,7 +67,8 @@ rsync -a --ignore-existing "$base/firmware/" /mnt/r/lib/firmware/
 [ -d out/rk3566-modules ] || { echo "no out/rk3566-modules: run kernel/build-rk3566-modules.sh"; exit 1; }
 krel=$(ls /tmp/rk/sys/usr/lib/kernel-overlays/base/lib/modules)
 mkdir -p /mnt/r/lib/modules/$krel/extra && cp out/rk3566-modules/*/*.ko /mnt/r/lib/modules/$krel/extra/
-for d in /mnt/r/lib/modules/*/; do depmod -b /mnt/r "$(basename "$d")" 2>/dev/null || true; done
+depmod -b /mnt/r "$krel"
+grep -q '^extra/vhci-hcd.ko:' /mnt/r/lib/modules/$krel/modules.dep || { echo "depmod left the extra modules out of modules.dep"; exit 1; }
 df -h /mnt/r | tail -1
 umount /mnt/r
 mkdir -p "$(dirname "$OUT")" && cp $img "$OUT"

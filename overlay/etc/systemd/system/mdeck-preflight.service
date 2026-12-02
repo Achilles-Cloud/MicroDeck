@@ -2,8 +2,9 @@
 Description=MicroDeck preflight menu, before the session starts
 # The menu reads the built-in pad itself, so InputPlumber waits; the session, and with it Steam and its downloads, waits too.
 Before=steam-session.service inputplumber.service
-# /home is nofail, so local-fs.target does not wait for it; the menu looks there for an installed Steam
-After=systemd-udev-trigger.service systemd-vconsole-setup.service home.mount boot-firmware.mount
+# The menu looks in /home for an installed Steam and calls the card too small when /home is not mounted: /home is nofail, so
+# local-fs.target does not wait for it, and on the first boot firstboot creates it
+After=systemd-udev-trigger.service systemd-vconsole-setup.service home.mount boot-firmware.mount firstboot.service
 
 [Service]
 Type=oneshot

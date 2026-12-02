@@ -10,6 +10,19 @@ setup_ui_start() {
   zenity --progress --no-cancel --title="$1" --text="Starting..." --width=560 <"$SETUP_FIFO" >/dev/null 2>&1 &
   SETUP_PID=$!
   exec 9>"$SETUP_FIFO"
+  # gamescope shows only windows that carry a Steam app id, and puts the base layer's app in front; Steam sets its own when it starts
+  if [ "${MDECK_GAMESCOPE:-0}" = 1 ]; then
+    (
+      exec 9>&-
+      for i in $(seq 1 50); do
+        w=$(xwininfo -root -tree 2>/dev/null | grep -F "\"$1\": (\"zenity\"" | awk '{print $1; exit}')
+        [ -n "$w" ] && break
+        sleep 0.2
+      done
+      [ -n "$w" ] && xprop -id "$w" -f STEAM_GAME 32c -set STEAM_GAME 1 &&
+        xprop -root -f GAMESCOPECTRL_BASELAYER_APPID 32c -set GAMESCOPECTRL_BASELAYER_APPID 1
+    ) &
+  fi
 }
 
 setup_ui() {  # setup_ui PERCENT TEXT
