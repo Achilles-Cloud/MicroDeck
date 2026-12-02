@@ -20,7 +20,14 @@
  * "panel orientation" property (MDECK_ROTATE=normal|left|right|inverted overrides it); the console is put in graphics mode so that kernel
  * messages do not draw over it. It runs as root before the session. MDECK_MENU_OUT=FILE draws into FILE (a 640x480 PPM) instead (tests).
  * The pad is read straight from evdev; keyboards work the same way (arrows, Enter, Backspace, Esc). MDECK_MENU_KEYS="right a start" plays
- * those presses before reading any device (tests). */
+ * those presses before reading any device (tests).
+ *
+ * Over Steam (MDECK_MENU_OVERLAY=1, the FEX overlay): the same screens in a window on $DISPLAY marked GAMESCOPE_EXTERNAL_OVERLAY, which
+ * gamescope draws on top of everything; presses then come as words ("up a") from MDECK_MENU_KEYPIPE, a pipe fed from InputPlumber's
+ * intercepted input, and the menu cancels when that pipe closes. */
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <linux/kd.h>
@@ -70,6 +77,7 @@ struct pads {
     int hold_x, hold_y;
     long next_repeat;
     char *script;
+    int pipe;  // MDECK_MENU_KEYPIPE
 };
 
 /* Event devices that can drive a menu: a pad (A button) or a keyboard (arrows and Enter). */
@@ -96,7 +104,9 @@ static void open_pads(struct pads *p)
         if (ioctl(fd, EVIOCGABS(ABS_Y), &ai) == 0) p->ymin[k] = ai.minimum, p->ymax[k] = ai.maximum;
     }
     const char *s = getenv("MDECK_MENU_KEYS");
-    if (s) p->script = strdup(s);
+    p->script = strdup(s ? s : "");
+    const char *kp = getenv("MDECK_MENU_KEYPIPE");
+    p->pipe = kp ? open(kp, O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1;
 }
 
 static int stick_dir(int value, int min, int max)
@@ -138,10 +148,29 @@ static int read_actions(struct pads *p, int timeout_ms, int *acts, int max, int 
             return n;
         }
     }
-    struct pollfd pf[MAX_PADS];
+    struct pollfd pf[MAX_PADS + 1];
     for (int i = 0; i < p->n; i++) pf[i] = (struct pollfd){ p->fd[i], POLLIN, 0 };
-    if (p->n) poll(pf, p->n, timeout_ms);
-    else usleep(timeout_ms * 1000);
+    pf[p->n] = (struct pollfd){ p->pipe, POLLIN, 0 };
+    poll(pf, p->n + 1, timeout_ms);
+    if (p->pipe >= 0 && pf[p->n].revents) {
+        char buf[256];
+        ssize_t r = read(p->pipe, buf, sizeof buf - 1);
+        if (r > 0) {
+            buf[r] = 0;
+            for (char *c = buf; *c; c++)
+                if (*c == '\n') *c = ' ';
+            size_t len = strlen(p->script);
+            p->script = realloc(p->script, len + r + 2);
+            p->script[len] = ' ';
+            strcpy(p->script + len + 1, buf);
+            return n;
+        }
+        if (r == 0) {  // whoever fed the presses is gone: nothing can answer this menu any more
+            close(p->pipe), p->pipe = -1;
+            acts[n++] = A_CANCEL;
+            return n;
+        }
+    }
     for (int i = 0; i < p->n; i++) {
         struct input_event ev[32];
         ssize_t r;
@@ -206,6 +235,10 @@ struct ui {
     int rot;              // 0 normal, 1 upside down, 2 left side up, 3 right side up
     uint32_t *map;        // the framebuffer
     int pw, ph, pitch;    // the panel's own size
+    Display *dpy;         // MDECK_MENU_OVERLAY: the window over Steam instead of the framebuffer
+    Window win;
+    GC gc;
+    XImage *img;
 };
 
 static FT_Library ft;
@@ -279,12 +312,37 @@ static int fb_open(struct ui *u)
     return 0;
 }
 
+/* A window over Steam: gamescope draws a window marked GAMESCOPE_EXTERNAL_OVERLAY on top of everything (as mangoapp's) and turns it with
+ * the panel itself. */
+static int x_open(struct ui *u)
+{
+    u->dpy = XOpenDisplay(NULL);
+    if (!u->dpy) return -1;
+    int scr = DefaultScreen(u->dpy);
+    u->pw = DisplayWidth(u->dpy, scr), u->ph = DisplayHeight(u->dpy, scr);
+    XSetWindowAttributes attr = { .background_pixel = BG };
+    u->win = XCreateWindow(u->dpy, RootWindow(u->dpy, scr), 0, 0, u->pw, u->ph, 0, CopyFromParent, InputOutput, CopyFromParent, CWBackPixel,
+                           &attr);
+    unsigned long one = 1;
+    XChangeProperty(u->dpy, u->win, XInternAtom(u->dpy, "GAMESCOPE_EXTERNAL_OVERLAY", False), XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)&one, 1);
+    XMapRaised(u->dpy, u->win);
+    u->gc = XCreateGC(u->dpy, u->win, 0, NULL);
+    return 0;
+}
+
 static void ui_open(struct ui *u)
 {
     memset(u, 0, sizeof *u);
     u->out = getenv("MDECK_MENU_OUT");
+    const char *ov = getenv("MDECK_MENU_OVERLAY");
     if (u->out) {
         u->pw = 640, u->ph = 480;
+    } else if (ov && !strcmp(ov, "1")) {
+        if (x_open(u)) {
+            fprintf(stderr, "mdeck-menu: no X display\n");
+            exit(1);
+        }
     } else if (fb_open(u)) {
         fprintf(stderr, "mdeck-menu: no framebuffer\n");
         exit(1);
@@ -295,6 +353,11 @@ static void ui_open(struct ui *u)
     if (r && *r) u->rot = !strcmp(r, "inverted") ? 1 : !strcmp(r, "left") ? 2 : !strcmp(r, "right") ? 3 : 0;
     u->w = u->rot >= 2 ? u->ph : u->pw, u->h = u->rot >= 2 ? u->pw : u->ph, u->margin = u->w / 16;
     u->px = calloc((size_t)u->w * u->h, 4);
+    if (u->dpy) {
+        int scr = DefaultScreen(u->dpy);
+        u->img = XCreateImage(u->dpy, DefaultVisual(u->dpy, scr), DefaultDepth(u->dpy, scr), ZPixmap, 0, (char *)u->px, u->w, u->h, 32,
+                              u->w * 4);
+    }
     FcInit();
     FT_Init_FreeType(&ft);
     int px = u->h / 22 < 14 ? 14 : u->h / 22;
@@ -315,6 +378,15 @@ static void present(struct ui *u)
             fwrite(rgb, 1, 3, f);
         }
         fclose(f);
+        return;
+    }
+    if (u->dpy) {
+        while (XPending(u->dpy)) {
+            XEvent ev;
+            XNextEvent(u->dpy, &ev);
+        }
+        XPutImage(u->dpy, u->win, u->gc, u->img, 0, 0, 0, 0, u->w, u->h);
+        XFlush(u->dpy);
         return;
     }
     for (int y = 0; y < u->h; y++)

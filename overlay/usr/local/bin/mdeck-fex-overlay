@@ -1,0 +1,66 @@
+#!/bin/bash
+# The FEX overlay over Steam: Select + Start on a game's page in Steam opens a list of FEX presets for that game (mdeck-fex-profile),
+# drawn as a gamescope external overlay (mdeck-menu, MDECK_MENU_OVERLAY). Run by steam-session-gamescope-client for the session's life.
+# InputPlumber watches for the combo itself (intercept mode Pass) and then sends every press over D-Bus instead of to Steam
+# (intercept mode Always), so Steam does not move underneath; closing the menu hands the pad back. Idle, this is a dbus-monitor
+# waiting on one signal.
+O=org.shadowblip.InputPlumber
+P=/org/shadowblip/InputPlumber/CompositeDevice0
+I=org.shadowblip.Input.CompositeDevice
+MENU=${MDECK_MENU_BIN:-mdeck-menu}
+
+arm() {  # watch for the combo; presses go to Steam until it comes
+  busctl call $O $P $I SetInterceptActivation ass 2 Gamepad:Button:Select Gamepad:Button:Start Gamepad:Button:QuickAccess2 2>/dev/null
+  busctl set-property $O $P $I InterceptMode u 1 2>/dev/null
+}
+
+# Each Steam query costs about a second on this CPU and each Python tool run a third of one, so the menu asks Steam once and reads
+# the stored choice itself; the preset list is read once, here.
+presets=$(mdeck-fex-profile list)
+store=$HOME/.config/mdeck/fex
+
+page() {  # "APPID|name" of the game whose page Steam shows, or nothing
+  mdeck eval 'location.pathname.includes("/library/app/") ? parseInt(location.pathname.split("/library/app/")[1]) + "|" +
+    (appStore.GetAppOverviewByAppID(parseInt(location.pathname.split("/library/app/")[1]))?.display_name || "") : ""' 2>/dev/null |
+    tail -1 | tr -d '"'
+}
+
+show() {  # show APPID NAME: the presets for that game, over Steam; prints the chosen id
+  local app=$1 name=$2 cur global label items msg first
+  cur=$(cat "$store/$app.preset" 2>/dev/null); cur=${cur:-global}
+  global=$(cat "$store/global.preset" 2>/dev/null); global=${global:-default}
+  label=$(awk -F'\t' -v p="$global" '$1 == p {print $2}' <<<"$presets")
+  items="global"$'\t'"Use the global setting ($label)"$'\n'$presets$'\n'
+  msg=$(mktemp -p "$XDG_RUNTIME_DIR" mdeck-fex.XXXXXX)
+  printf '%s\nApplies the next time the game starts.\n' "${name:-App $app}" >"$msg"
+  first=$(printf '%s' "$items" | awk -F'\t' -v c="$cur" '$1 == c {print NR - 1}')
+  printf '%s' "$items" | MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE="$pipe" $MENU -t "FEX for this game" -m "$msg" -i "${first:-0}"
+  rm -f "$msg"
+}
+
+pipe=$XDG_RUNTIME_DIR/mdeck-fex-keys
+rm -f "$pipe" && mkfifo "$pipe"
+exec 3<>"$pipe"   # held open both ways, so the menu never sees the end of it between presses
+arm
+menu=
+dbus-monitor --system "type=signal,interface=org.shadowblip.Input.DBusDevice,member=InputEvent" 2>/dev/null |
+  awk '/^ *string "/ {gsub(/[ "]|string/, ""); name = $0; next} /^ *double / {print name, $2; fflush()}' |
+  while read -r event value; do
+    [ "$value" = 1 ] || continue
+    if [ -z "$menu" ] || ! kill -0 "$menu" 2>/dev/null; then
+      # the combo switched InputPlumber to sending everything here: open the menu for the game on screen
+      found=$(page); app=${found%%|*}
+      if [ -z "$app" ] || [ "$app" = NaN ]; then
+        printf "Open a game's page in Steam first.\n" >"$XDG_RUNTIME_DIR/mdeck-fex-hint"
+        ( printf 'back\tBack\n' | MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE="$pipe" $MENU -t "FEX" -m "$XDG_RUNTIME_DIR/mdeck-fex-hint" >/dev/null; arm ) &
+      else
+        ( choice=$(show "$app" "${found#*|}");[ -n "$choice" ] && [ "$choice" != back ] && mdeck-fex-profile set "$app" "$choice"; arm ) &
+      fi
+      menu=$!
+      continue
+    fi
+    case $event in
+      ui_up) echo up ;; ui_down) echo down ;; ui_left) echo left ;; ui_right) echo right ;;
+      ui_accept) echo a ;; ui_back|ui_guide) echo b ;; ui_option) echo start ;; ui_select) echo select ;;
+    esac >&3
+  done
