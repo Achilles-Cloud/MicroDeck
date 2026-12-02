@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash tools/ci-checks.sh
       - name: focus daemon against a real X server
+        # a stalled apt mirror otherwise holds the job for hours
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc libc6-dev libx11-dev libxres-dev libgl-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxft-dev pkg-config xvfb openbox x11-utils x11-apps xdotool procps
@@ -86,41 +88,73 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  image:
+  # One image per chip. The two H700 images differ only in U-Boot (the memory type is built into its DRAM setup); the RK3566 one is the
+  # DDR4 image with ROCKNIX's RK3566 boot loader, kernel, device trees and modules.
+  image-h700:
     needs: [uboot, rootfs]
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        include:
-          - {name: ddr4, ram: ddr4, model: rg40xx-h}
-          - {name: ddr3, ram: ddr3, model: rg40xx-h}
-          # Updaters from v0.9.7 and before download the image named after their device and install its extlinux.conf, the only file
-          # their U-Boot reads: the RG40XX-H's is the DDR4 image (copied in the release job), the RG28XX's is this one.
-          - {name: rg28xx, ram: ddr4, model: rg28xx}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: uboot, path: out/uboot}
       - uses: actions/download-artifact@v4
         with: {name: rootfs, path: .}
-      - run: bash tools/build-image.sh
+      - run: bash tools/build-image.sh && rm out/rootfs.tar
         env:
-          RAM: ${{ matrix.ram }}
-          MODEL: ${{ matrix.model }}
-          IMG: out/microdeck-${{ matrix.name }}.img
           MDECK_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
-      - run: sudo chown -R "$(id -u):$(id -g)" out && xz -T0 -6 out/microdeck-${{ matrix.name }}.img && (cd out && sha256sum microdeck-${{ matrix.name }}.img.xz | tee microdeck-${{ matrix.name }}.img.xz.sha256)
+      - run: |
+          sudo chown -R "$(id -u):$(id -g)" out
+          xz -T0 -6 out/microdeck-h700-ddr4.img out/microdeck-h700-ddr3.img
+          cd out && for i in microdeck-h700-ddr4.img.xz microdeck-h700-ddr3.img.xz; do sha256sum $i | tee $i.sha256; done
       - uses: actions/upload-artifact@v4
         with:
-          name: image-${{ matrix.name }}
+          name: image-h700-ddr4
+          compression-level: 0
           path: |
-            out/microdeck-${{ matrix.name }}.img.xz
-            out/microdeck-${{ matrix.name }}.img.xz.sha256
-            out/uboot/*.bin
+            out/microdeck-h700-ddr4.img.xz
+            out/microdeck-h700-ddr4.img.xz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-h700-ddr3
+          compression-level: 0
+          path: |
+            out/microdeck-h700-ddr3.img.xz
+            out/microdeck-h700-ddr3.img.xz.sha256
+
+  image-rk3566:
+    needs: image-h700
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: image-h700-ddr4, path: out}
+      - name: ROCKNIX RK3566 release and its kernel configuration
+        run: for i in 1 2 3 4; do bash tools/fetch-rocknix-rk3566.sh && exit 0; echo "download failed, retrying"; sleep 30; done; exit 1
+      - uses: actions/cache@v4
+        with:
+          path: out/rk3566-modules
+          key: rk3566-modules-${{ hashFiles('kernel/build-rk3566-modules.sh', 'tools/fetch-rocknix-rk3566.sh') }}
+      - name: USB/IP and hid-steam for ROCKNIX's RK3566 kernel
+        run: |
+          [ -d out/rk3566-modules/usbip ] && exit 0
+          sudo apt-get update -qq && sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev kmod >/dev/null
+          bash kernel/build-rk3566-modules.sh
+      - run: |
+          xz -dc out/microdeck-h700-ddr4.img.xz > out/microdeck-h700-ddr4.img && rm out/microdeck-h700-ddr4.img.xz
+          bash tools/build-image-rk3566.sh && rm out/microdeck-h700-ddr4.img
+          sudo chown -R "$(id -u):$(id -g)" out
+          xz -T0 -6 out/microdeck-rk3566.img && (cd out && sha256sum microdeck-rk3566.img.xz | tee microdeck-rk3566.img.xz.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-rk3566
+          compression-level: 0
+          path: |
+            out/microdeck-rk3566.img.xz
+            out/microdeck-rk3566.img.xz.sha256
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: image
+    needs: [uboot, image-h700, image-rk3566]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -128,34 +162,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {pattern: 'image-*', path: out, merge-multiple: true}
-      - name: the RG40XX-H's image for updaters from v0.9.7 and before
-        run: cp out/microdeck-ddr4.img.xz out/microdeck-rg40xx.img.xz && (cd out && sha256sum microdeck-rg40xx.img.xz > microdeck-rg40xx.img.xz.sha256)
+      - uses: actions/download-artifact@v4
+        with: {name: uboot, path: out/uboot}
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
           body_path: docs/release-notes/${{ github.ref_name }}.md
           files: |
-            out/microdeck-ddr4.img.xz
-            out/microdeck-ddr4.img.xz.sha256
-            out/microdeck-ddr3.img.xz
-            out/microdeck-ddr3.img.xz.sha256
-            out/microdeck-rg40xx.img.xz
-            out/microdeck-rg40xx.img.xz.sha256
-            out/microdeck-rg28xx.img.xz
-            out/microdeck-rg28xx.img.xz.sha256
+            out/microdeck-h700-ddr4.img.xz
+            out/microdeck-h700-ddr4.img.xz.sha256
+            out/microdeck-h700-ddr3.img.xz
+            out/microdeck-h700-ddr3.img.xz.sha256
+            out/microdeck-rk3566.img.xz
+            out/microdeck-rk3566.img.xz.sha256
             out/uboot/fel-boot.bin
             out/uboot/fel-reset.bin
             out/uboot/fel-boot-rg28xx.bin
 
   # The latest published release boots in the virtual device and is updated in place to this build, by its own updater and initramfs.
   upgrade:
-    needs: image
+    needs: image-h700
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: image-ddr4, path: out}
+        with: {name: image-h700-ddr4, path: out}
       - uses: actions/cache@v4
         with:
           path: cache/qemu/Image
@@ -166,24 +198,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out/prev
-          # Only releases since the MicroDeck rename qualify: a release named steamos-rg40xx.img.xz cannot update to this build
-          # (its updater cannot follow the renamed repository, and its installer looks for the old partition labels), so no
-          # device can make that jump and there is nothing to guard.
-          if gh release download --repo "$GITHUB_REPOSITORY" -p 'microdeck-rg40xx.img.xz' -D out/prev; then echo "found=1" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.prev.outputs.found == '1'
-        run: bash tools/qemu/ci.sh out/microdeck-ddr4.img.xz out/prev/microdeck-rg40xx.img.xz
+          # the H700 DDR4 image of the latest release, named microdeck-ddr4.img.xz before the images were named by chip
+          if gh release download --repo "$GITHUB_REPOSITORY" -p 'microdeck-*ddr4.img.xz' -D out/prev; then
+            echo "image=$(ls out/prev/*.img.xz | head -1)" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.prev.outputs.image != ''
+        run: bash tools/qemu/ci.sh out/microdeck-h700-ddr4.img.xz ${{ steps.prev.outputs.image }}
         env:
           EXPECT_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
 
   vm-boot:
-    needs: image
+    needs: image-h700
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: image-ddr4, path: out}
+        with: {name: image-h700-ddr4, path: out}
       - uses: actions/cache@v4
         with:
           path: cache/qemu/Image
           key: qemu-kernel-${{ hashFiles('tools/qemu/ci.sh') }}
-      - run: bash tools/qemu/ci.sh out/microdeck-ddr4.img.xz
+      - run: bash tools/qemu/ci.sh out/microdeck-h700-ddr4.img.xz

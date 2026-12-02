@@ -4,11 +4,11 @@
 #   - its boot loader (idbloader at sector 64, U-Boot at 8 MiB; it detects the model and picks the device tree from FDTDIR),
 #   - its kernel and device trees on the boot partition,
 #   - its kernel modules and firmware in the root.
-#   BASE=out/ci5/microdeck-ddr4.img RK=cache/rk3566/rocknix-rk3566.img tools/build-image-rk3566.sh   writes out/microdeck-rk3566.img
-# The ROCKNIX image: ROCKNIX-RK3566.aarch64-<release>-Generic.img.gz from github.com/ROCKNIX/distribution/releases.
+#   tools/build-image-rk3566.sh     after tools/build-image.sh, tools/fetch-rocknix-rk3566.sh and kernel/build-rk3566-modules.sh;
+#                                   writes out/microdeck-rk3566.img
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BASE=${BASE:-out/ci5/microdeck-ddr4.img}
+BASE=${BASE:-out/microdeck-h700-ddr4.img}
 RK=${RK:-cache/rk3566/rocknix-rk3566.img}
 OUT=${OUT:-out/microdeck-rk3566.img}
 [ -f "$BASE" ] && [ -f "$RK" ] || { echo "need BASE=$BASE and RK=$RK"; exit 1; }
@@ -68,8 +68,6 @@ rsync -a --ignore-existing "$base/firmware/" /mnt/r/lib/firmware/
 krel=$(ls /tmp/rk/sys/usr/lib/kernel-overlays/base/lib/modules)
 mkdir -p /mnt/r/lib/modules/$krel/extra && cp out/rk3566-modules/*/*.ko /mnt/r/lib/modules/$krel/extra/
 for d in /mnt/r/lib/modules/*/; do depmod -b /mnt/r "$(basename "$d")" 2>/dev/null || true; done
-rsync -a overlay/usr/share/inputplumber/ /mnt/r/usr/share/inputplumber/
-install -m 755 overlay/usr/local/sbin/mdeck-update /mnt/r/usr/local/sbin/mdeck-update
 df -h /mnt/r | tail -1
 umount /mnt/r
 mkdir -p "$(dirname "$OUT")" && cp $img "$OUT"
