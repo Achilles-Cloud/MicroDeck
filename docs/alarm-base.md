@@ -79,6 +79,7 @@ MicroDeck updates whole images, never with `pacman -Syu` on a handheld, so a rel
 | `mesa`, `vulkan-panfrost` 26.3.1-3.1 | Arch Linux ARM's PKGBUILD (`extra/mesa`) | the Panfrost BO-cache patch (`tools/mesa/patches/bo-cache`) |
 | `mangohud` 0.8.4-1.1 | Arch's `extra/mangohud` PKGBUILD (x86_64 only there) | aarch64, no NVIDIA pieces, mangoplot's numpy/matplotlib optional |
 | `adbd` 34.0.5-1 | Debian trixie's arm64 `adbd` 34.0.5-12, repackaged | its Android libraries and protobuf 32 kept private in `/usr/lib/adbd` |
+| `gtk2` 2.24.33-5 | the AUR PKGBUILD (Arch's former package) | built for aarch64; Steam's `steamui.so` links `libgtk-x11-2.0.so.0` ("Failed to load steamui.so" without it), and Valve's ARM image ships the same 2.24.33-5 |
 
 Our pkgrel is upstream's plus `.1`. The GPU Direct3D pack stays as it is (DXVK-Sarek and the PanVK games load); gamescope uses the
 system PanVK (`/usr/share/vulkan/icd.d/panfrost_icd.json`), the same Mesa 26.3.1. The kernel stays our own build

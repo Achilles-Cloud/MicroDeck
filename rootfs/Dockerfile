@@ -14,7 +14,7 @@ RUN repo-add -q /microdeck/microdeck.db.tar.gz /microdeck/*.pkg.tar.* \
  && cp /etc/pacman.conf /newroot/etc/pacman.conf \
  && pacman -r /newroot --config /etc/pacman.conf --noconfirm -Sy \
  && pacman -r /newroot --config /etc/pacman.conf --noconfirm --needed -S \
-      $(grep -vE '^\s*(#|$)' /tmp/packages.txt | sed 's/\s*#.*//') adbd mangohud \
+      $(grep -vE '^\s*(#|$)' /tmp/packages.txt | sed 's/\s*#.*//') adbd mangohud gtk2 \
  && rm -rf /newroot/var/cache/pacman/pkg/* /newroot/var/lib/pacman/sync/*
 
 FROM scratch

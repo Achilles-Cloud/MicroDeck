@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [gamescope, inputplumber, mesa, mangohud, adbd]
+        name: [gamescope, inputplumber, mesa, mangohud, adbd, gtk2]
     steps:
       - uses: actions/checkout@v4
       - id: key
