@@ -14,8 +14,14 @@ base() { xprop -root GAMESCOPECTRL_BASELAYER_APPID | sed 's/.*= //'; }
 steam_win() { xwininfo -root -tree | awk '/"Steam Big Picture Mode"/ {print $1; exit}'; }
 overlay() { xprop -id "$(steam_win)" STEAM_OVERLAY 2>/dev/null | sed 's/.*= //'; }
 fail() { echo "FAIL $*"; shot fail; exit 1; }
-# Cloud sync stalls a launch when other devices share the account: test offline (GAMETEST_ONLINE=1 keeps Steam online)
-[ "${GAMETEST_ONLINE:-0}" = 1 ] || { mdeck eval "SteamClient.User.GoOffline()" >/dev/null; sleep 15; }
+# Cloud sync stalls a launch when other devices share the account: test offline (GAMETEST_ONLINE=1 keeps Steam online). Steam keeps
+# offline mode across restarts, so a Steam that was online goes back online when the test ends, however it ends.
+if [ "${GAMETEST_ONLINE:-0}" != 1 ] &&
+   ! grep -q '"WantsOfflineMode"[[:space:]]*"1"' "$HOME/.local/share/Steam/config/loginusers.vdf" 2>/dev/null; then
+  trap 'mdeck eval "SteamClient.User.GoOnline()" >/dev/null 2>&1' EXIT
+  trap 'exit 130' INT TERM HUP
+  mdeck eval "SteamClient.User.GoOffline()" >/dev/null; sleep 15
+fi
 # RunGame on a game that is already running opens Steam's in-game menu instead: quit it first.
 if pgrep -u "$(id -u)" -f "reaper SteamLaunch AppId=$app " >/dev/null; then
   mdeck eval "SteamClient.Apps.TerminateApp(\"$app\", false)" >/dev/null
