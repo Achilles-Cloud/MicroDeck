@@ -136,6 +136,15 @@ does the same from the published Debian release in the virtual device. What diff
   skips planes whose CRTC is off, so a plane disabled in the commit that re-enabled the CRTC kept its DE33 layer enabled on the freed
   buffer (`tools/drmgrab.c`'s register read showed VI0 enabled at the faulting address while DRM listed the plane off). Kernel patch
   0003 clears the layers of disabled planes in the mixer's commit. The same bug is in the Debian build's kernel.
+- The gamescope package installs gamescope's Vulkan WSI layer as an implicit layer (`ENABLE_GAMESCOPE_WSI`, which gamescope sets for
+  everything it starts); Debian's `/opt/gamescope` build never put it on the loader's path. With it, DXVK found no device on PanVK and
+  Geometry Wars stopped at "Could not find any compatible Direct3D devices" (`mdeck-gametest` only checks that the game takes focus,
+  which an error dialog does too). `run-steam.sh` sets `DISABLE_GAMESCOPE_WSI=1`.
+- mangoapp 0.8.4 never clears its `new_frame` flag, so after the first frame it renders on every loop iteration, paced only by
+  `glfwSwapBuffers`: about 1,550 X requests a second through Xwayland here, even at Steam's home. Upstream fixed it after 0.8.4
+  (2c1dc5283, "throttle overlay to one render per game frame"); our mangohud package carries it: 66 a second, and idle at the home.
+- `gtk4` needs `xdg-desktop-portal-gtk` on Arch, and Steam's web helper starts the portals over D-Bus (about 40 MB, mostly in swap).
+  Debian's image had none; the image masks the three portal user services.
 
 Steam's own log shows client start to logged on in 28-34 s on Debian (33 starts on 2026-12-01) and 36-51 s on Arch; the Arch starts
 overlapped the fault storm, whose journal writes compete for the card. Session restarts with `systemctl restart` kill Steam before it
