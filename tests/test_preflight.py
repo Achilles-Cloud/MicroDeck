@@ -26,7 +26,7 @@ class PreflightTest(unittest.TestCase):
         self.script_file = os.path.join(self.root, "choices")
         self.calls = os.path.join(self.root, "calls")
         # wait screens (-w) take no answer; the others answer the next line of the script
-        self.write("mdeck-menu", "#!/bin/sh\ncase \" $* \" in *\" -w \"*) exit 0;; esac\ncase \" $* \" in *\" -k \"*) ;; *) cat >/dev/null;; esac\n"
+        self.write("mdeck-menu", "#!/bin/sh\ncase \" $* \" in *\" -w \"*) exit 0;; esac\ncase \" $* \" in *\" -k \"*) ;; *) cat >>" + self.calls + ".items;; esac\n"
                    "read c <" + self.script_file + "\nsed -i 1d " + self.script_file + "\nprintf '%s\\n' \"$*\" >>" + self.calls + ".menu\necho \"$c\"\n")
         self.nm_state = os.path.join(self.root, "nm-state")
         with open(self.nm_state, "w") as f:
@@ -89,6 +89,13 @@ class PreflightTest(unittest.TestCase):
         text = self.conf_text()
         self.assertIn("GPU_D3D=1", text)   # off, then on again
         self.assertIn("UI_BLUR=1", text)   # absent counts as off, so one toggle turns it on
+
+    def test_the_fex_row_shows_the_global_preset_and_cycles_it(self):
+        self.write("mdeck-fex-profile", "#!/bin/sh\necho \"fex $*\" >>" + self.calls + "\n"
+                   "case \"$1\" in get) echo balanced ;; list) printf 'default\\tFEX default\\nbalanced\\tBalanced\\n' ;; esac\n")
+        self.run_preflight(["fex", "steam"])
+        self.assertIn("fex next global", open(self.calls).read())
+        self.assertIn("FEX for all games: Balanced", open(self.calls + ".items").read())
 
     def test_session_and_arm64ec_toggles(self):
         self.run_preflight(["session", "arm64ec", "steam"])

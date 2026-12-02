@@ -25,11 +25,34 @@ PATCH = """    # MicroDeck: install-script evaluator shortcut. Steam runs iscrip
 """
 
 
+FEX_MARK = "MicroDeck: FEX preset"
+FEX_PATCH = """    # MicroDeck: FEX preset. The game's own preset, else the global one (mdeck-fex-profile), reaches the in-Wine FEX as FEX_* variables;
+    # one set by hand (launch options, GAME_ENV) wins.
+    _fex = os.path.join(os.environ.get("HOME", "/home/steam"), ".config", "mdeck", "fex")
+    for _key in (os.environ.get("SteamAppId", ""), "global"):
+        if _key and _key != "0" and os.path.exists(os.path.join(_fex, _key + ".preset")):
+            try:
+                import json as _json
+                with open(os.path.join(_fex, _key + ".json")) as _f:
+                    for _name, _value in _json.load(_f)["Config"].items():
+                        os.environ.setdefault("FEX_" + _name.upper(), _value)
+            except (OSError, ValueError, KeyError):
+                pass
+            break
+
+"""
+PATCHES = ((MARK, PATCH), (FEX_MARK, FEX_PATCH))
+
+
 def patch(text):
-    """The patched script text, or None when it is already patched or the anchor is missing."""
-    if MARK in text or ANCHOR not in text:
+    """The patched script text, or None when every patch is in place or the anchor is missing."""
+    if ANCHOR not in text:
         return None
-    return text.replace(ANCHOR, PATCH + ANCHOR, 1)
+    new = text
+    for mark, body in PATCHES:
+        if mark not in new:
+            new = new.replace(ANCHOR, body + ANCHOR, 1)
+    return None if new == text else new
 
 
 def main():
@@ -43,7 +66,7 @@ def main():
     text = open(path).read()
     new = patch(text)
     if new is None:
-        if MARK not in text:
+        if ANCHOR not in text:
             print("mdeck-patch-proton: %s has no known anchor, left alone" % path)
         return
     tmp = path + ".mdeck"

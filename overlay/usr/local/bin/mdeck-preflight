@@ -55,6 +55,7 @@ state() {  # current values, one per line, for the labels
   arm64ec=$(conf_value D3D_ARM64EC); arm64ec=${arm64ec:-0}
   session=$(conf_value SESSION); session=${session:-gamescope}
   blur=$(conf_value UI_BLUR); blur=${blur:-0}
+  fex=$(mdeck-fex-profile get 2>/dev/null); fex_label=$(mdeck-fex-profile list 2>/dev/null | awk -F'\t' -v p="$fex" '$1 == p {print $2}')
   usb=$(active usb-gadget); ssh=$(active sshd)
 }
 
@@ -140,8 +141,9 @@ while :; do
     ids+=(wifi); labels+=("$(wifi_label)")
   fi
   if [ "$session" = xorg ]; then session_label=Xorg; else session_label=gamescope; fi
-  ids+=(session sleep gpu arm64ec blur usb ssh net update reboot poweroff)
-  labels+=("Session: $session_label" "Sleep: $(onoff $sleep_on)" "GPU Direct3D: $(onoff "$gpu")" "Direct3D ARM64EC: $(onoff "$arm64ec")"
+  ids+=(session fex sleep gpu arm64ec blur usb ssh net update reboot poweroff)
+  labels+=("Session: $session_label" "FEX for all games: ${fex_label:-FEX default}" "Sleep: $(onoff $sleep_on)" "GPU Direct3D: $(onoff "$gpu")"
+           "Direct3D ARM64EC: $(onoff "$arm64ec")"
            "Steam menu blur: $(onoff "$blur")" "USB debugging (adb): $(onoff "$usb")"
            "SSH: $(onoff "$ssh")" "Network info" "Check for updates" "Restart" "Power off")
   items=
@@ -172,6 +174,7 @@ while :; do
     wifi) wifi; online && [ "$first_setup" = 1 ] && sel=steam ;;
     sleep) if [ "$sleep_on" = 1 ]; then /usr/local/sbin/mdeck-sleep off >/dev/null; else /usr/local/sbin/mdeck-sleep on >/dev/null; fi ;;
     session) if [ "$session" = xorg ]; then conf_set SESSION gamescope; else conf_set SESSION xorg; fi ;;
+    fex) mdeck-fex-profile next global >/dev/null ;;
     gpu) toggle_conf GPU_D3D 1 ;;
     arm64ec) toggle_conf D3D_ARM64EC 0 ;;
     blur) toggle_conf UI_BLUR 0 ;;
