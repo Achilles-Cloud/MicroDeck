@@ -27,9 +27,10 @@ Both are named `rg40xx` (hostname, Steam client), so tools that look for "the de
 - RG40XX-H: may run standalone from the card in slot 1 (no muOS, no FEL; reach it by SSH over Wi-Fi). Then only the updater, SSH and adb
   (when plugged in) reach it, and a reset reboots the same OS.
 - Releases carry one image per chip: `microdeck-h700-ddr4.img.xz` and `microdeck-h700-ddr3.img.xz`, which differ only in U-Boot, and
-  `microdeck-rk3566.img.xz` (the RG ARC-S and ARC-D: the H700 DDR4 image with ROCKNIX's RK3566 boot loader, kernel, device trees and
+  `microdeck-rk3566.img.xz` (the RG ARC-S; the ARC-D is not supported yet: the H700 DDR4 image with ROCKNIX's RK3566 boot loader, kernel, device trees and
   modules, `tools/build-image-rk3566.sh`). On the H700 the model is `model.txt` on the boot partition, read by U-Boot (`uboot/card.config`)
-  and kept by updates; ROCKNIX's RK3566 U-Boot finds the model itself. `mdeck-update` downloads the image of its chip, the DDR4 one on
+  and kept by updates; the RK3566 image names the RG ARC-S device tree in its extlinux.conf (ROCKNIX's U-Boot does not detect the
+  ARC). `mdeck-update` downloads the image of its chip, the DDR4 one on
   every H700.
 - After a hard reset Steam shows "Verifying installation..." for a few minutes; the UI is not up until it finishes.
 - Install a game or tool without touching the pad: `SteamClient.URL.ExecuteSteamURL('steam://install/<appid>')` through `mdeck eval`, then click
