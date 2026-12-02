@@ -682,10 +682,26 @@ static void on_sigill(int sig, siginfo_t *si, void *ctx) {
         else                    ((void (*)(int))h)(sig);
         return;
     }
-    struct sigaction dfl; memset(&dfl, 0, sizeof dfl);
-    dfl.sa_handler = SIG_DFL;
-    real_sigaction(SIGILL, &dfl, NULL);
+    struct ksa dfl = { (void *)SIG_DFL, 0, 0, 0 };
+    sc(SYS_rt_sigaction, SIGILL, (long)&dfl, 0, 8, 0, 0);    // raw: this can run before init() resolved real_sigaction
 }
+
+/* ======================= early install ==================================== */
+
+// MicroDeck: glibc runs the constructors of a program's own libraries before any preload's, so an LSE atomic run by one of them
+// (Arch's sdl2-compat loading Steam's SDL3, libpython calling a hook of Steam's overlay) trapped before init() installed the handler.
+// IFUNC resolvers run while this object is relocated, before any constructor: this one installs the handler with raw syscalls only.
+// Traps before init() are emulated without patching. The kernel supplies the signal return trampoline (vDSO) without SA_RESTORER.
+static void early_target(void) {}
+static void (*early_install(uint64_t hwcap))(void) {
+    if (!(hwcap & HWCAP_ATOMICS) && sc(SYS_getuid, 0, 0, 0, 0, 0, 0) != 0) {
+        struct ksa k = { (void *)on_sigill, SA_SIGINFO | SA_ONSTACK | SA_NODEFER, 0, 0 };
+        if (sc(SYS_rt_sigaction, SIGILL, (long)&k, 0, 8, 0, 0) == 0) active = 1;
+    }
+    return early_target;
+}
+__attribute__((visibility("hidden"))) void lse_emu_early(void) __attribute__((ifunc("early_install")));
+void (*volatile lse_emu_early_ref)(void) = lse_emu_early;
 
 /* ======================= init / fini ====================================== */
 
@@ -723,7 +739,10 @@ __attribute__((constructor)) static void init(void) {
     // LD_PRELOAD (with its LSE-built overlay) for game launches. LSE_EMU=1 forces it on, LSE_EMU=0 off;
     // unset, it is on for every non-root process (Steam, its helpers and games run as a user).
     const char *emu_env = getenv("LSE_EMU");
-    if (emu_env && emu_env[0] == '0') return;
+    if (emu_env && emu_env[0] == '0') {
+        if (active) { struct ksa dfl = { (void *)SIG_DFL, 0, 0, 0 }; sc(SYS_rt_sigaction, SIGILL, (long)&dfl, 0, 8, 0, 0); active = 0; }
+        return;
+    }
     if (!(emu_env && emu_env[0] == '1') && getuid() == 0) return;
 
     struct sigaction sa; memset(&sa, 0, sizeof sa);

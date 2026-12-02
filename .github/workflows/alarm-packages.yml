@@ -1,0 +1,57 @@
+# MicroDeck's own Arch Linux ARM packages (rootfs/alarm/pkgbuild: upstream's PKGBUILDs with our patches), built natively on arm64 inside
+# the pinned snapshot (rootfs/alarm/snapshot.env) by rootfs/alarm/makepkg.sh. Each lands in an alarm-pkg-<name> artifact, which the
+# rootfs job puts into cache/alarm-pkgs.
+name: alarm-packages
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [gamescope, inputplumber, mesa, mangohud, adbd, gtk2]
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: |
+          case ${{ matrix.name }} in
+            gamescope) patches=rootfs/patches/gamescope ;;
+            inputplumber) patches=rootfs/patches/inputplumber ;;
+            mesa) patches=tools/mesa/patches/bo-cache ;;
+            *) patches= ;;
+          esac
+          h=$(find rootfs/alarm/pkgbuild/${{ matrix.name }} $patches rootfs/alarm/makepkg.sh rootfs/alarm/pacman-snapshot.conf rootfs/alarm/snapshot.env \
+                -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)
+          echo "hash=$h" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/alarm-pkgs
+          key: alarm-pkg-${{ matrix.name }}-${{ steps.key.outputs.hash }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: makepkg
+        run: |
+          . rootfs/alarm/snapshot.env
+          mkdir -p out/alarm-pkgs
+          docker run --rm --platform linux/arm64 -v "$PWD:/src:ro" -v "$PWD/out/alarm-pkgs:/out" \
+            "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/microdeck-alarm-snapshot:$SNAPSHOT" bash /src/rootfs/alarm/makepkg.sh ${{ matrix.name }}
+      # Artifact file names may not hold the ":" of an epoch (mesa-1:26.3.1-...), so the packages travel as one tar.
+      - run: tar -C out/alarm-pkgs -cf out/alarm-pkg-${{ matrix.name }}.tar .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alarm-pkg-${{ matrix.name }}
+          path: out/alarm-pkg-${{ matrix.name }}.tar
+          compression-level: 0

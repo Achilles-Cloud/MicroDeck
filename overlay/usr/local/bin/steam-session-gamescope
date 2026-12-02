@@ -7,8 +7,6 @@
 # Mesa's PAN_I_WANT_A_BROKEN_VULKAN_DRIVER; the client script drops it for Steam.
 # gamescope turns a sideways-mounted panel (RG28XX) from the connector's "panel orientation" itself; PANEL_ROTATE overrides it.
 . /etc/steam-session.conf
-gpu_d3d=$HOME/.local/share/mdeck/gpu-d3d
-export PATH=/opt/gamescope/bin:$PATH
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 # from gamescope-session-plus and its Steam session
 export SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
@@ -21,6 +19,8 @@ case ${PANEL_ROTATE:-} in
   normal|left|right) set -- --force-orientation "$PANEL_ROTATE" ;;
   inverted) set -- --force-orientation upsidedown ;;
 esac
-exec env PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES="$gpu_d3d/icd.json" \
+# Two glibc malloc arenas instead of one per thread: about 6 MB less for gamescope (and 3 MB for mangoapp, which the client
+# script starts with the same); the client script clears it for Steam and games.
+exec env MALLOC_ARENA_MAX=2 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/panfrost_icd.json \
   gamescope --backend drm --steam --xwayland-count 2 --hide-cursor-delay 3000 --fade-out-duration 200 "$@" \
   -- /usr/local/bin/steam-session-gamescope-client

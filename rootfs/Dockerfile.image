@@ -25,17 +25,6 @@ RUN mkdir -p /usr/local/sbin && gcc -O2 -Wall -o /usr/local/sbin/reach-guard /us
 COPY overlay/ /
 # Kernel 7.2.0-mdeck (kernel/build.sh: ROCKNIX's H700 kernel plus HIDRAW, UHID and USB/IP): its module tree replaces the stock one.
 COPY cache/kernel/modules/lib/modules/ /usr/lib/modules/
-# InputPlumber (CI-built) presents the built-in pad to Steam as a Steam Deck controller.
-COPY cache/inputplumber/ /
-# Mesa (CI-built, .github/workflows/mesa.yml): the base's trixie-backports packages with Panfrost's cached-BO patch. Empty in local
-# builds that did not fetch them, which keep the base's packages.
-COPY cache/mesa-debs/ /tmp/mesa-debs/
-RUN if ls /tmp/mesa-debs/*.deb >/dev/null 2>&1; then dpkg -i /tmp/mesa-debs/*.deb; fi && rm -rf /tmp/mesa-debs
-# gamescope 3.17.0 with DuoDeck's PanVK patches (CI-built, .github/workflows/gamescope.yml) in /opt/gamescope, for SESSION=gamescope.
-# Empty in local builds that did not fetch it.
-COPY cache/gamescope/ /
-# mangoapp (CI-built, .github/workflows/mangohud.yml) in /opt/mangohud: Steam's performance overlay under gamescope.
-COPY cache/mangohud/ /
 COPY secrets/authorized_keys /root/.ssh/authorized_keys
 COPY secrets/authorized_keys /home/steam/.ssh/authorized_keys
 COPY secrets/nm/ /etc/NetworkManager/system-connections/
@@ -44,7 +33,7 @@ RUN chmod 700 /root/.ssh /home/steam/.ssh && chown -R steam:steam /home/steam/.s
  && find /etc/systemd /etc/ssh/sshd_config.d /etc/NetworkManager/conf.d /etc/steam-session.conf -type f -exec chmod 644 {} + \
  && ln -sf mdeck-wrap /usr/local/bin/sxx-wrap \
  && chmod +x /usr/local/bin/* /usr/local/sbin/* /usr/lib/systemd/system-sleep/* /usr/bin/inputplumber \
- && systemctl enable ssh.service NetworkManager.service usb-gadget.service firstboot.service \
+ && systemctl enable sshd.service NetworkManager.service avahi-daemon.service fstrim.timer usb-gadget.service firstboot.service \
       wifi-kick.service steam-session.service systemd-timesyncd.service reach-guard.service earlyoom.service handheld-keys.service mdeck-wifi-import.service inputplumber.service mdeck-zram-recompress.service bluetooth.service mdeck-mark-good.service mdeck-ui-fixes.service mdeck-sleep-config.service mdeck-battery.service mdeck-steam-sleep-watch.service mdeck-wifi-retry.timer \
  && if [ "$DEV_MODE" = 1 ]; then \
       systemctl enable mdeck-vpad.service; \
@@ -54,11 +43,12 @@ RUN chmod 700 /root/.ssh /home/steam/.ssh && chown -R steam:steam /home/steam/.s
     fi \
  && ln -sf /usr/share/zoneinfo/America/New_York /etc/localtime \
  && systemctl set-default multi-user.target \
- && systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer dpkg-db-backup.timer \
+ && systemctl mask man-db.timer e2scrub_all.timer shadow.timer archlinux-keyring-wkd-sync.timer \
+ && systemctl --global mask xdg-desktop-portal.service xdg-document-portal.service xdg-permission-store.service \
  && rm -rf /usr/lib/modules/7.2.0 && for k in /usr/lib/modules/*; do depmod "$(basename $k)"; done && udevadm hwdb --update
 
-# Size: translations, man pages, docs and help files nobody reads on a handheld (about 200 MB of the 1.4 GB root); every release is
-# downloaded and unpacked on the device. Licence files are kept.
+# Size: translations, man pages, docs, help files and build-time metadata (GObject introspection XML, gtk-doc) nobody uses on a
+# handheld; every release is downloaded and unpacked on the device. Licence files are kept.
 RUN find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name locale.alias -exec rm -rf {} + \
- && rm -rf /usr/share/man /usr/share/help /usr/share/info /usr/share/lintian \
+ && rm -rf /usr/share/man /usr/share/help /usr/share/info /usr/share/lintian /usr/share/gir-1.0 /usr/share/gtk-doc \
  && find /usr/share/doc -type f ! -name copyright -delete && find /usr/share/doc -type l -delete && find /usr/share/doc -depth -empty -delete

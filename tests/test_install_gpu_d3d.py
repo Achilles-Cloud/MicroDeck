@@ -64,8 +64,8 @@ class InstallGpuD3dTest(unittest.TestCase):
         self.assertEqual(self.dll("i386-windows"), b"new-1-x32")
         self.assertEqual(self.dll("x86_64-windows"), b"new-1-x64")
         self.assertEqual(self.dll("aarch64-windows"), b"new-1-x64")
-        icd = open(os.path.join(self.dest, "icd.json")).read()
-        self.assertIn(self.dest + "/panvk/libvulkan_panfrost.so", icd)
+        # packs up to version 2 also carry a PanVK build; games use the system Mesa's instead
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "panvk")))
 
     def test_an_arm64ec_build_takes_the_aarch64_slot_when_asked(self):
         conf = self.pack("2", arches=("x32", "x64", "arm64ec"))

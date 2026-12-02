@@ -43,12 +43,12 @@ launcher_padding = 2 1 2
 launcher_background_id = 0
 launcher_icon_size = 22
 launcher_icon_theme = hicolor
-launcher_item_app = /usr/share/applications/firefox-esr.desktop
+launcher_item_app = /usr/share/applications/firefox.desktop
 launcher_item_app = /usr/share/applications/abiword.desktop
 launcher_item_app = /usr/share/applications/org.gnumeric.gnumeric.desktop
 launcher_item_app = /usr/share/applications/org.xfce.mousepad.desktop
 launcher_item_app = /usr/share/applications/pcmanfm.desktop
-launcher_item_app = /usr/share/applications/debian-xterm.desktop
+launcher_item_app = /usr/share/applications/xterm.desktop
 
 button = new
 button_text = Apps

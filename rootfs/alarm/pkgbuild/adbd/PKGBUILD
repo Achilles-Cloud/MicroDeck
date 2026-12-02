@@ -1,0 +1,52 @@
+# MicroDeck: the device side of adb, which neither Arch Linux ARM nor the AUR packages. Debian trixie's arm64 build, pinned, with the
+# Android libraries it links (libbase, libcutils, liblog, BoringSSL) and its protobuf, which Arch has at another soname, kept private in
+# /usr/lib/adbd. usb-gadget (overlay/usr/local/sbin) starts it on the USB gadget's FunctionFS.
+
+pkgname=adbd
+pkgver=34.0.5
+_deb=34.0.5-12
+pkgrel=1
+pkgdesc="Android Debug Bridge daemon (Debian's build, with its private Android libraries)"
+arch=(aarch64)
+url=https://packages.debian.org/trixie/adbd
+license=(Apache-2.0 BSD-3-Clause ISC OpenSSL)
+depends=(brotli gcc-libs glibc libcap lz4 systemd-libs xxhash zlib zstd)
+makedepends=(patchelf)
+_pool=https://deb.debian.org/debian/pool/main
+source=("$_pool/a/android-platform-tools/adbd_${_deb}_arm64.deb"
+        "$_pool/a/android-platform-tools/android-libbase_${_deb}_arm64.deb"
+        "$_pool/a/android-platform-tools/android-libcutils_${_deb}_arm64.deb"
+        "$_pool/a/android-platform-tools/android-liblog_${_deb}_arm64.deb"
+        "$_pool/a/android-platform-external-boringssl/android-libboringssl_14.0.0+r45-2_arm64.deb"
+        "$_pool/p/protobuf/libprotobuf32t64_3.21.12-11+deb13u1_arm64.deb")
+noextract=("${source[@]##*/}")
+sha256sums=('c8d2cb679fb6b0d508181310f7fb0e6ce4e713376ac123b9c47f1be58112ce6c'
+            '1b1460faa12cf04611cb58ff02808608fd2e3be642b72752a189c4ab84112a20'
+            '683ec66783e0d54e91bee661af7f758528b2c85163d585ae936d1cfd5bf8d661'
+            '7ce80b00c4592d0021ce2973d922f1c014fbbe33a289690732dfb556bfbbec96'
+            '6dd20f2d7ad3cdff7c80d8076feea6258c8e9f0a0a23ad85d447eeb3e7f11c36'
+            '51bf38fcca667be0deef732a903563ee6ffa9bfc04433310c2c49e4c92d06b09')
+
+prepare() {
+  rm -rf root && mkdir root
+  local d
+  for d in "${noextract[@]}"; do
+    bsdtar -xOf "$d" 'data.tar*' | bsdtar -xf - -C root
+  done
+}
+
+package() {
+  local lib=/usr/lib/adbd
+  install -Dm755 root/usr/lib/android-sdk/platform-tools/adbd "$pkgdir$lib/adbd"
+  install -m644 root/usr/lib/aarch64-linux-gnu/android/lib*.so.0 root/usr/lib/aarch64-linux-gnu/libprotobuf.so.32.0.12 "$pkgdir$lib/"
+  ln -s libprotobuf.so.32.0.12 "$pkgdir$lib/libprotobuf.so.32"
+  local f
+  for f in "$pkgdir$lib"/adbd "$pkgdir$lib"/lib*.so.0 "$pkgdir$lib"/libprotobuf.so.32.0.12; do
+    patchelf --set-rpath "$lib" "$f"
+  done
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/adbd/adbd "$pkgdir/usr/bin/adbd"
+  for d in root/usr/share/doc/*/copyright; do
+    install -Dm644 "$d" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$(dirname "$d")").copyright"
+  done
+}

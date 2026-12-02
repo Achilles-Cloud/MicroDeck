@@ -1,14 +1,14 @@
 #!/bin/bash
 # The client gamescope starts in steam-session-gamescope: the preflight menu, then Steam, both in gamescope's Xwayland.
 # run-steam.sh sets PanVK up again for games when GPU Direct3D is on.
-unset PAN_I_WANT_A_BROKEN_VULKAN_DRIVER VK_DRIVER_FILES
+unset PAN_I_WANT_A_BROKEN_VULKAN_DRIVER VK_DRIVER_FILES MALLOC_ARENA_MAX
 export MDECK_GAMESCOPE=1
 /usr/local/bin/mdeck-preflight
 # The menu can switch to Xorg or desktop mode: ending the session lets steam-session.service start the one now chosen.
 [ "$(/usr/local/bin/steam-session-start --which)" = gamescope ] || exit 0
 systemctl is-active --quiet inputplumber || sudo -n systemctl start inputplumber
 # Steam's performance overlay, kept running as gamescope-session-plus does; it draws only while Steam sets a level.
-if [ -x /opt/mangohud/bin/mangoapp ]; then
-  (while :; do sleep 1; /opt/mangohud/bin/mangoapp >/dev/null 2>&1; done) &
+if [ -x /usr/bin/mangoapp ]; then
+  (while :; do sleep 1; MALLOC_ARENA_MAX=2 /usr/bin/mangoapp >/dev/null 2>&1; done) &
 fi
 exec /usr/local/bin/run-steam.sh

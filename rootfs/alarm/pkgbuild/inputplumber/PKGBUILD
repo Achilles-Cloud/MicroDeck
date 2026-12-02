@@ -1,0 +1,58 @@
+# Maintainer: Peter Jung <ptr1337@archlinux.org>
+# Contributor: Denis Benato <benato.denis96@gmail.com>
+# Contributor: William Edwards <shadowapex@gmail.com>
+
+pkgname=inputplumber
+pkgver=0.85.0
+pkgrel=1.1
+pkgdesc="Open source input router and remapper daemon for Linux"
+arch=('x86_64' 'aarch64')
+options=(!lto)
+url="https://github.com/ShadowBlip/InputPlumber"
+license=('GPL-3.0-only')
+depends=(
+  dbus
+  libgcc
+  glibc
+  libevdev
+  libiio
+  systemd-libs
+)
+makedepends=(
+  clang
+  cmake
+  git
+  make
+  rust
+)
+source=("git+https://github.com/ShadowBlip/InputPlumber.git#tag=v${pkgver}"
+        "git+https://github.com/ShadowBlip/virtual-usb-rs.git"
+        0003-source-wait-on-idle-evdev-devices-instead-of-polling.patch
+        0004-target-steam_deck-leave-idle-IN-transfers-unanswered.patch
+        0005-virtual-usb-report-unlinked-transfers.patch
+        0006-virtual-usb-acknowledge-out-transfer-length.patch
+        0007-composite-device-guide-double-tap-sends-quick-access.patch)
+sha256sums=('1be93922f3b493889e2c3ba718c6855233e63239c2a0e3d5fd0bdc56dc8bdcc0'
+            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+# MicroDeck: DuoDeck's idle-cost and Deck-controller fixes and the Guide double tap (rootfs/patches/inputplumber/README.md), copied in by
+# rootfs/alarm/makepkg.sh. 0005/0006 patch the virtual-usb-rs revision InputPlumber locks, which Cargo then takes from the local copy.
+prepare() {
+  local rev
+  rev=$(sed -n 's|^source = "git+https://github.com/ShadowBlip/virtual-usb-rs.git?rev=\([0-9a-f]*\)#.*|\1|p' InputPlumber/Cargo.lock)
+  test -n "$rev"
+  git -C virtual-usb-rs checkout -q "$rev"
+  for p in 0003 0004 0007; do patch -d InputPlumber -Np1 -i "$srcdir"/$p-*.patch; done
+  for p in 0005 0006; do patch -d virtual-usb-rs -Np1 -i "$srcdir"/$p-*.patch; done
+  printf '\n[patch."https://github.com/ShadowBlip/virtual-usb-rs.git"]\nvirtual-usb = { path = "../virtual-usb-rs" }\n' >> InputPlumber/Cargo.toml
+}
+
+build() {
+  cd "$srcdir/InputPlumber"
+  make build ENABLE_METRICS=0
+}
+
+package() {
+  cd "$srcdir/InputPlumber"
+  make install PREFIX=${pkgdir}/usr NO_RELOAD=true ENABLE_METRICS=0
+}

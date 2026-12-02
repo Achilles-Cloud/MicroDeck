@@ -1,0 +1,51 @@
+# Freezes the Arch Linux ARM package set a release is built from (rootfs/alarm/snapshot.sh) and publishes it as
+# ghcr.io/<owner>/microdeck-alarm-snapshot:<SNAPSHOT from rootfs/alarm/snapshot.env>. Runs when a push sets a new date there; a
+# published date is never rebuilt, so every build of a tag installs the same files.
+name: alarm-snapshot
+on:
+  push:
+    paths: ['rootfs/alarm/snapshot.env']
+  workflow_dispatch:
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: img
+        run: |
+          . rootfs/alarm/snapshot.env
+          img=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/microdeck-alarm-snapshot:$SNAPSHOT
+          echo "img=$img" >> "$GITHUB_OUTPUT"
+          if docker manifest inspect "$img" >/dev/null 2>&1; then echo "::notice::$img is already published"; echo "exists=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.img.outputs.exists != '1'
+        name: Arch Linux ARM's aarch64 rootfs, signature checked
+        run: |
+          base=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+          curl -fsSL -o alarm.tar.gz "$base" && curl -fsSL -o alarm.tar.gz.sig "$base.sig"
+          # Arch Linux ARM Build System
+          gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6
+          gpg --batch --verify alarm.tar.gz.sig alarm.tar.gz
+          gzip -dc alarm.tar.gz | docker import --platform linux/arm64 - microdeck-alarm-tarball
+          rm alarm.tar.gz
+      - if: steps.img.outputs.exists != '1'
+        name: Snapshot
+        run: |
+          img=${{ steps.img.outputs.img }}
+          docker build --platform linux/arm64 --build-arg BASE=microdeck-alarm-tarball \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$img" -f rootfs/alarm/Dockerfile.snapshot .
+          docker run --rm --platform linux/arm64 "$img" cat /repo/packages.list > packages.list
+          docker push "$img"
+          wc -l packages.list
+      - if: steps.img.outputs.exists != '1'
+        uses: actions/upload-artifact@v4
+        with: {name: alarm-snapshot-packages, path: packages.list}

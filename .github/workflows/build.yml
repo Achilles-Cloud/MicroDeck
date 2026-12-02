@@ -23,14 +23,11 @@ jobs:
           bash tests/focus/run.sh
   kernel:
     uses: ./.github/workflows/kernel.yml
-  inputplumber:
-    uses: ./.github/workflows/inputplumber.yml
-  mesa:
-    uses: ./.github/workflows/mesa.yml
-  gamescope:
-    uses: ./.github/workflows/gamescope.yml
-  mangohud:
-    uses: ./.github/workflows/mangohud.yml
+  packages:
+    uses: ./.github/workflows/alarm-packages.yml
+    permissions:
+      contents: read
+      packages: read
 
   uboot:
     runs-on: ubuntu-24.04
@@ -48,17 +45,16 @@ jobs:
         with: {name: uboot, path: out/uboot/*.bin}
 
   rootfs:
-    needs: [kernel, inputplumber, mesa, gamescope, mangohud]
+    needs: [kernel, packages]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
-      # Pushes of main publish the base image (tools/build-rootfs.sh tags it by a hash of its inputs), so
-      # local builds and later runs pull it instead of reinstalling every package.
-      - if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+      # The snapshot is pulled from ghcr.io; pushes of main publish the base image (tools/build-rootfs.sh tags it by a hash of its
+      # inputs), so local builds and later runs pull it instead of reinstalling every package.
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -68,21 +64,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: kernel, path: out/dl-kernel}
       - uses: actions/download-artifact@v4
-        with: {name: inputplumber, path: out/dl-inputplumber}
-      - uses: actions/download-artifact@v4
-        with: {name: mesa, path: out/dl-mesa}
-      - uses: actions/download-artifact@v4
-        with: {name: gamescope, path: out/dl-gamescope}
-      - uses: actions/download-artifact@v4
-        with: {name: mangohud, path: out/dl-mangohud}
-      - name: Our kernel (7.2.0-mdeck), InputPlumber, patched Mesa packages, gamescope and mangoapp, where the image build looks for them
+        with: {pattern: 'alarm-pkg-*', path: out/dl-pkgs, merge-multiple: true}
+      - name: Our kernel (7.2.0-mdeck) and packages, where the image build looks for them
         run: |
-          mkdir -p cache/kernel cache/inputplumber
+          mkdir -p cache/kernel cache/alarm-pkgs
           tar -xJf out/dl-kernel/kernel.tar.xz -C cache/kernel
-          tar -xJf out/dl-inputplumber/inputplumber.tar.xz -C cache/inputplumber
-          tar -xf out/dl-mesa/mesa-debs.tar -C cache
-          mkdir -p cache/gamescope && tar -xJf out/dl-gamescope/gamescope.tar.xz -C cache/gamescope
-          mkdir -p cache/mangohud && tar -xJf out/dl-mangohud/mangohud.tar.xz -C cache/mangohud
+          for t in out/dl-pkgs/alarm-pkg-*.tar; do tar -xf "$t" -C cache/alarm-pkgs; done
       # Release builds carry no SSH key or Wi-Fi profile: adb over USB until the user adds them.
       - run: mkdir -p secrets/nm && touch secrets/authorized_keys
       - run: bash tools/build-rootfs.sh

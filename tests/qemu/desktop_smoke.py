@@ -27,11 +27,10 @@ def main():
             failures.append(name)
         return out
 
-    rc, out = run("export TMPDIR=/tmp; apt-get update -qq >/dev/null 2>&1; apt-get install -y --no-install-recommends xvfb >/dev/null 2>&1; which Xvfb xdotool",
-                  timeout=600)
+    rc, out = run("which Xvfb xdotool", timeout=60)
     if rc != 0 or "Xvfb" not in out:
-        print("SKIP: could not install Xvfb in the VM (no network?): " + out[-100:])
-        return 0
+        print("FAIL: the image has no Xvfb (xorg-server-xvfb in rootfs/alarm/packages.txt): " + out[-100:])
+        return 1
     run("mkdir -p /tmp/xdg-steam && chown steam:steam /tmp/xdg-steam && chmod 700 /tmp/xdg-steam; pkill Xvfb; sleep 1;"
         "su steam -c 'nohup Xvfb :1 -screen 0 640x480x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &'; sleep 3")
     run(STEAM % "nohup /usr/local/bin/mdeck-desktop >/tmp/desk.log 2>&1 &")

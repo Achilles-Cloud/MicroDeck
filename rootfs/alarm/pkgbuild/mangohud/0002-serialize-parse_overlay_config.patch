@@ -1,0 +1,25 @@
+From: MicroDeck
+Subject: [PATCH] params: serialize parse_overlay_config
+
+mangoapp can reparse its config from two threads at once: the config file
+watcher (notify.cpp, when Steam rewrites MANGOHUD_CONFIGFILE) and the control
+thread answering a reload message on its queue. Both rebuild the global
+HUDElements.options vector, and the concurrent push_back corrupts the heap
+("corrupted size vs. prev_size while consolidating", SIGABRT in
+parse_preset_config -> parseConfigLine). Taking one lock for the whole parse
+serializes them; no caller holds mangoapp_m when it parses, so the lock order
+is always this lock first.
+---
+--- a/src/overlay_params.cpp
++++ b/src/overlay_params.cpp
+@@ -960,6 +960,10 @@
+ parse_overlay_config(struct overlay_params *params,
+                   const char *env, bool use_existing_preset)
+ {
++   // Callers on different threads (mangoapp's control thread, the config file watcher, keybinds) all rebuild
++   // the global HUDElements.options and the preset state; unserialized, they corrupt the heap.
++   static std::mutex parse_mtx;
++   std::lock_guard<std::mutex> parse_lock(parse_mtx);
+    SPDLOG_DEBUG("Version: {}", MANGOHUD_VERSION);
+    std::vector<int> default_preset = {-1, 0, 1, 2, 3, 4};
+    auto preset = std::move(params->preset);

@@ -1,6 +1,6 @@
 # gamescope patches
 
-Applied to gamescope 3.17.0 by `.github/workflows/gamescope.yml`. 0001-0006 were written by [Producdevity](https://github.com/Producdevity) for
+Applied to gamescope 3.17.0 by its Arch package (`rootfs/alarm/pkgbuild/gamescope`). 0001-0006 were written by [Producdevity](https://github.com/Producdevity) for
 [DuoDeck](https://github.com/Producdevity/duodeck) (`packages/gamescope`, GPL-3.0; gamescope itself is BSD-2-Clause) and taken unchanged
 apart from an `Author`/`Origin` header. DuoDeck runs gamescope on PanVK on a Mali-G52 (Bifrost v7, like our Mali-G31) with Mesa 26.3.1. Only their GPU patches: DuoDeck's own
 0007-0014 (the RG DS's second screen, touch and its display hardware) are not used, and our 0007 and 0008 are different patches.
