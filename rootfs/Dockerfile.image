@@ -44,6 +44,7 @@ RUN chmod 700 /root/.ssh /home/steam/.ssh && chown -R steam:steam /home/steam/.s
  && ln -sf /usr/share/zoneinfo/America/New_York /etc/localtime \
  && systemctl set-default multi-user.target \
  && systemctl mask man-db.timer e2scrub_all.timer shadow.timer archlinux-keyring-wkd-sync.timer \
+ && systemctl --global mask xdg-desktop-portal.service xdg-document-portal.service xdg-permission-store.service \
  && rm -rf /usr/lib/modules/7.2.0 && for k in /usr/lib/modules/*; do depmod "$(basename $k)"; done && udevadm hwdb --update
 
 # Size: translations, man pages, docs, help files and build-time metadata (GObject introspection XML, gtk-doc) nobody uses on a

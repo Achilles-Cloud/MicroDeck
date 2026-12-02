@@ -54,6 +54,9 @@ if [ -d "$root/compatibilitytools.d" ]; then
   rm -rf "$root/compatibilitytools.d/mdeck-fex" "$root/compatibilitytools.d/sx""x-fex"   # the second is the tool's name before the rename
   cp -r /usr/local/share/mdeck/compat/mdeck-fex "$root/compatibilitytools.d/" && chmod +x "$root/compatibilitytools.d/mdeck-fex/mdeck-fex-tool"
 fi
+# gamescope's Vulkan WSI layer (the gamescope package's implicit layer, on for everything gamescope starts): with it, DXVK finds no
+# device on PanVK and Direct3D games stop at "Could not find any compatible Direct3D devices".
+export DISABLE_GAMESCOPE_WSI=1
 export STEAM_RUNTIME=1 STEAM_STEAMRT_RECURSION_GUARD=1
 export LD_LIBRARY_PATH=$root/steamrtarm64:$root/steamrtarm64/panorama
 # LSE-Emu (ARMv8.0 has no LSE atomics; the client, its overlay, Proton and FEX are built with them):
