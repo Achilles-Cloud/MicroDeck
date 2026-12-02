@@ -109,8 +109,22 @@ class FexOverlayTest(unittest.TestCase):
             proc.wait(timeout=20)
         calls = open(self.calls).read()
         menu = calls.split("menu open ")[1].split()[0]
-        self.assertFalse(os.path.exists("/proc/" + menu), "the menu was left running")
+        self.assertFalse(self.alive(menu), "the menu was left running")
         self.assertEqual([line.split()[-1] for line in calls.splitlines() if "InterceptMode" in line][-1], "0")
+
+    @staticmethod
+    def alive(pid, wait=5.0):
+        """Whether the process still runs after up to wait seconds; a zombie (killed, not yet reaped) counts as gone."""
+        import select
+        for _ in range(int(wait / 0.1)):
+            try:
+                with open("/proc/%s/stat" % pid) as f:
+                    if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                        return False
+            except OSError:
+                return False
+            select.select([], [], [], 0.1)  # not time.sleep, which other tests have replaced before
+        return True
 
     def test_a_restarted_inputplumber_is_armed_again(self):
         calls = self.run_overlay([RESTART], menu=False)
