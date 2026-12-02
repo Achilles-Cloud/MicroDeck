@@ -6,7 +6,7 @@ How the system is put together, how to build it, and how to work on it without r
 
 | Area | Status | Notes |
 |---|---|---|
-| Boot | yes | U-Boot with this unit's LPDDR4 timings, ROCKNIX's mainline 7.2 kernel, Debian trixie |
+| Boot | yes | U-Boot with this unit's LPDDR4 timings, ROCKNIX's mainline 7.2 kernel, Arch Linux ARM from a pinned snapshot ([alarm-base.md](alarm-base.md)) |
 | Display | yes | DSI panel via sun4i-drm/KMS, Xorg modesetting + glamor on Panfrost |
 | GPU | partial | Panfrost GL 3.1 / GLES 3.1 (Mesa 26.1); PanVK Vulkan 1.0 for native programs (`panvk-run`), not enough for DXVK |
 | Steam | yes | `steamdeck_publicbeta` linuxarm64 client, `-gamepadui -steamos3`, LSE atomics emulated (ARMv8.0) |
@@ -28,7 +28,7 @@ How the system is put together, how to build it, and how to work on it without r
 ```
 Boot ROM -> U-Boot SPL (LPDDR4 timings from the unit's own boot0) -> TF-A -> U-Boot
         -> extlinux: ROCKNIX kernel 7.2 + RG40XX-H DTB + logging initramfs
-        -> Debian trixie (systemd) -> steam-session.service (logind session, rootless Xorg, PipeWire)
+        -> Arch Linux ARM (systemd) -> steam-session.service (logind session, rootless Xorg, PipeWire)
         -> Steam -gamepadui
 ```
 
@@ -43,7 +43,7 @@ Needs Docker (with arm64 emulation) and bash. Run from the repository root.
 tools/fetch-rocknix.sh        # ROCKNIX H700 release: kernel, DTBs, modules, firmware -> cache/
 uboot/build.sh card-ddr4      # U-Boot for booting from slot 1 -> out/uboot/card-ddr4.bin (card-ddr3 for DDR3 units)
 tools/test-bootcmd.sh         # its boot command in U-Boot's sandbox, against model.txt cases
-tools/build-rootfs.sh         # Debian arm64 userspace -> out/rootfs.tar
+tools/build-rootfs.sh         # Arch Linux ARM userspace from the pinned snapshot -> out/rootfs.tar
 tools/build-image.sh          # -> out/microdeck-ddr4.img (RAM=ddr3 for out/microdeck-ddr3.img)
 ```
 
@@ -56,11 +56,10 @@ GitHub Actions builds U-Boot, the rootfs (on an arm64 runner) and the image on e
 attach the image to a draft release.
 
 ### GPU Direct3D pack (not part of the image)
-D3D10/11 games run on the GPU through PanVK and DXVK-Sarek (docs/games.md). The pack is a release asset the device downloads on first start
-(`overlay/usr/local/share/mdeck/gpu-d3d.conf` pins its URL and SHA256), so the image does not carry it. To rebuild it, with Docker:
+D3D10/11 games run on the GPU through DXVK-Sarek on the system Mesa's PanVK (docs/games.md). The DXVK-Sarek pack is a release asset the device
+downloads on first start (`overlay/usr/local/share/mdeck/gpu-d3d.conf` pins its URL and SHA256), so the image does not carry it. To rebuild it, with Docker:
 
 ```
-tools/mesa/build.sh                                   # Mesa 26.3.1 for arm64 -> out/mesa/ (slow; the PanVK library comes from here)
 NAME=sarek tools/dxvk/build.sh                        # DXVK-Sarek 1.14.1: i386 and x86_64 DLLs (mingw gcc) -> out/dxvk/dist-sarek/
 tools/gpu-d3d/pack.sh 1                               # -> out/gpu-d3d/mdeck-gpu-d3d-1.tar.xz and its SHA256
 ```

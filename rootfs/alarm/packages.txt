@@ -1,6 +1,5 @@
-# Arch Linux ARM packages of the MicroDeck image (the Debian list in rootfs/Dockerfile, mapped). One per line; # starts a comment.
-# Libraries Steam's client and its runtime load from the host (Debian names in rootfs/Dockerfile) come in as dependencies of these
-# or are listed under "Steam".
+# Arch Linux ARM packages of the MicroDeck image, installed from the pinned snapshot (snapshot.env). One per line; # starts a comment.
+# Libraries Steam's client and its runtime load from the host come in as dependencies of these or are listed under "Steam".
 
 # system
 base

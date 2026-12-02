@@ -40,7 +40,7 @@ COPY cache/overlay/usr/lib/kernel-overlays/base/lib/modules/ /usr/lib/modules/
 COPY cache/overlay/usr/lib/kernel-overlays/base/lib/firmware/ /usr/lib/firmware/
 COPY cache/overlay/usr/lib/udev/hwdb.d/20-joypad.hwdb /usr/lib/udev/hwdb.d/20-joypad.hwdb
 
-# steam is UID 1000 as on Debian (the session, /run/user/1000 and the image's ownership of /home/steam assume it).
+# steam is UID 1000 (the session, /run/user/1000 and the image's ownership of /home/steam assume it).
 RUN useradd -m -u 1000 -s /bin/bash -G wheel,video,input,audio,render steam \
  && echo 'steam ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/steam && chmod 440 /etc/sudoers.d/steam \
  && passwd -d root && passwd -d steam \
