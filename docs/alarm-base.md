@@ -173,7 +173,7 @@ and the next start checksums about 1 GB of client files (about 75 s at 28 MB/s);
 Debian.
 
 Castle Crashers (Proton, DXVK-Sarek) reaches its title and is killed about 6 s later, three times out of three on Arch and on Debian
-alike (2026-12-02, `GAMETEST_HOLD=60`): the MGLRU thrash guard (`min_ttl_ms=1000`) OOM-kills it from kswapd while about 120-140 MB are
+alike (2026-12-02, `GAMETEST_HOLD=60`; still so with the guard at 500 ms): the MGLRU thrash guard (`min_ttl_ms`) OOM-kills it from kswapd while about 120-140 MB are
 still available, with about 285 MB of unevictable GPU buffers and 225 MB of zram. With the guard off (Debian) it drove MemAvailable to
 6 MB and about 1.25 GB of swap, SSH stopped answering, and `reach-guard` killed it on memory stalls two minutes later. The game does
 not fit next to Steam in 1 GB on either base; the guard ends it before the device thrashes. The earlier passes of `mdeck-gametest`
