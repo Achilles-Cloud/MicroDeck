@@ -146,10 +146,26 @@ does the same from the published Debian release in the virtual device. What diff
 - `gtk4` needs `xdg-desktop-portal-gtk` on Arch, and Steam's web helper starts the portals over D-Bus (about 40 MB, mostly in swap).
   Debian's image had none; the image masks the three portal user services.
 
-Steam's own log shows client start to logged on in 28-34 s on Debian (33 starts on 2026-12-01) and 36-51 s on Arch; the Arch starts
-overlapped the fault storm, whose journal writes compete for the card. Session restarts with `systemctl restart` kill Steam before it
-saves its state (the unit's 20 s stop timeout), and the next start checksums about 1 GB of client files (about 75 s at 28 MB/s); a
-reboot leaves a clean state. Both are the same on Debian.
+- InputPlumber held about 19 MB of private memory 60 s after start (Debian's: about 4 MB): glibc's per-thread malloc arenas. Two
+  arenas (`MALLOC_ARENA_MAX=2`, a drop-in) bring it to 7 MB; the same for gamescope and mangoapp saves about 9 MB more. Steam and
+  games keep glibc's default.
+
+Against the Debian build v99.1.0 on the same card and Steam state (fresh boot each, `cefbench`: `tools/sessbench.sh` at the library,
+then Geometry Wars in front; Debian measured before and after the Arch runs):
+
+| | Debian | Arch (all of the above) |
+| --- | --- | --- |
+| idle system CPU at the library | 11.5-12.2 % | 5.6-6.0 % |
+| navigating the library | 9.9-11.0 frames/s | 9.3-9.8 frames/s |
+| MemAvailable at the library | 370-425 MB | 318-345 MB |
+| MemAvailable with the game in front | 136-157 MB | 83-110 MB |
+| client start to logged on (Steam's log) | 28-34 s | 36-44 s |
+
+In game, both hold the same GPU memory (Geometry Wars 155-157 MB resident, gamescope 29, Xwayland 26-27, mangoapp 8-9; 233-235 MB
+unevictable); the difference is about 20-25 MB of anonymous memory across Steam, InputPlumber, gamescope and mangoapp, measured
+after the arena caps. Session restarts with `systemctl restart` kill Steam before it saves its state (the unit's 20 s stop timeout),
+and the next start checksums about 1 GB of client files (about 75 s at 28 MB/s); a reboot leaves a clean state. That is the same on
+Debian.
 
 ## Switching
 
