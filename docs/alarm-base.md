@@ -143,6 +143,11 @@ does the same from the published Debian release in the virtual device. What diff
 - mangoapp 0.8.4 never clears its `new_frame` flag, so after the first frame it renders on every loop iteration, paced only by
   `glfwSwapBuffers`: about 1,550 X requests a second through Xwayland here, even at Steam's home. Upstream fixed it after 0.8.4
   (2c1dc5283, "throttle overlay to one render per game frame"); our mangohud package carries it: 66 a second, and idle at the home.
+- mangoapp aborted once in about four hours ("corrupted size vs. prev_size while consolidating"). Symbolised against a byte-identical
+  unstripped build: its control thread and its config file watcher ran `parse_overlay_config` at the same time, and both append to the
+  global `HUDElements.options`. Our patch 0002 serializes the parse; upstream's `master` still has the unguarded append.
+- Games now use the system Mesa's PanVK (`/run/host/usr/lib/libvulkan_panfrost.so` in the game's container; Geometry Wars renders at
+  30 frames/s); the GPU Direct3D pack only adds DXVK-Sarek, and the Debian cross-build of Mesa is gone.
 - `gtk4` needs `xdg-desktop-portal-gtk` on Arch, and Steam's web helper starts the portals over D-Bus (about 40 MB, mostly in swap).
   Debian's image had none; the image masks the three portal user services.
 
@@ -166,6 +171,13 @@ unevictable); the difference is about 20-25 MB of anonymous memory across Steam,
 after the arena caps. Session restarts with `systemctl restart` kill Steam before it saves its state (the unit's 20 s stop timeout),
 and the next start checksums about 1 GB of client files (about 75 s at 28 MB/s); a reboot leaves a clean state. That is the same on
 Debian.
+
+Castle Crashers (Proton, DXVK-Sarek) reaches its title and is killed about 6 s later, three times out of three on Arch and on Debian
+alike (2026-12-02, `GAMETEST_HOLD=60`): the MGLRU thrash guard (`min_ttl_ms=1000`) OOM-kills it from kswapd while about 120-140 MB are
+still available, with about 285 MB of unevictable GPU buffers and 225 MB of zram. With the guard off (Debian) it drove MemAvailable to
+6 MB and about 1.25 GB of swap, SSH stopped answering, and `reach-guard` killed it on memory stalls two minutes later. The game does
+not fit next to Steam in 1 GB on either base; the guard ends it before the device thrashes. The earlier passes of `mdeck-gametest`
+opened the Steam menu before that point.
 
 ## Switching
 
