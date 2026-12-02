@@ -6,6 +6,9 @@ import helpers
 class UiResumeTest(unittest.TestCase):
     def setUp(self):
         self.mod = helpers.load("mdeck_cli", "usr", "local", "bin", "mdeck")
+        # the module's time is the shared time module: put sleep back, or every later test's waits return at once
+        sleep = self.mod.time.sleep
+        self.addCleanup(setattr, self.mod.time, "sleep", sleep)
         self.mod.time.sleep = lambda s: None
         self.calls = []
 

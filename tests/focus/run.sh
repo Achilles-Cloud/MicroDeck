@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 fail() { echo "FAIL $*"; exit 1; }
 gcc -O2 -Wall -o /tmp/mdeck-focus rootfs/src/mdeck-focus.c -lX11 -lXRes
 gcc -O2 -Wall -o /tmp/mdeck-scale rootfs/src/mdeck-scale.c -lX11 -lXcomposite -lXdamage -lXfixes -lGL
-gcc -O2 -Wall -o /tmp/mdeck-menu rootfs/src/mdeck-menu.c $(pkg-config --cflags --libs libdrm freetype2 fontconfig)
+gcc -O2 -Wall -o /tmp/mdeck-menu rootfs/src/mdeck-menu.c $(pkg-config --cflags --libs libdrm freetype2 fontconfig x11)
 Xvfb :99 -screen 0 640x480x24 >/dev/null 2>&1 &
 sleep 2
 # the preflight menu picks its default item when the countdown ends (no pad here, so nothing stops it)
@@ -18,6 +18,24 @@ tab=$(printf '\t')
 long=$(for i in $(seq 0 29); do printf 'i%s%sItem %s\n' "$i" "$tab" "$i"; done)
 [ "$(echo "$long" | MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="up a" timeout 10 /tmp/mdeck-menu)" = i29 ] || fail "mdeck-menu did not wrap to the last of 30 items"
 [ "$(echo "$long" | MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="b" timeout 10 /tmp/mdeck-menu)" = back ] || fail "mdeck-menu B did not answer back"
+# as the FEX overlay drives it: presses arrive as words on a pipe, a while after it opened; the window carries gamescope's overlay mark
+rm -f /tmp/menu-keys && mkfifo /tmp/menu-keys
+exec 4<>/tmp/menu-keys   # the writer is there before the menu opens the pipe, as the overlay's is
+(sleep 1; echo down >&4; sleep 0.3; echo a >&4) &
+picked=$(echo "$long" | DISPLAY=:99 MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE=/tmp/menu-keys timeout 10 /tmp/mdeck-menu -i 3 &
+  sleep 0.5
+  for w in $(DISPLAY=:99 xwininfo -root -children | awk '/0x/ {print $1}'); do
+    DISPLAY=:99 xprop -id "$w" GAMESCOPE_EXTERNAL_OVERLAY 2>/dev/null | grep -q '= 1' && touch /tmp/menu-overlay-mark
+  done; wait)
+[ "$picked" = i4 ] || fail "mdeck-menu did not follow the key pipe (picked '$picked', want i4)"
+[ -e /tmp/menu-overlay-mark ] || fail "the overlay menu window lacks GAMESCOPE_EXTERNAL_OVERLAY"
+exec 4>&-
+# the overlay dying with the menu open: its end of the pipe closes, and the menu gives up instead of staying on screen
+rm -f /tmp/menu-keys2 && mkfifo /tmp/menu-keys2
+(exec 5<>/tmp/menu-keys2; sleep 1.5) &
+sleep 0.3
+[ "$(echo "$long" | DISPLAY=:99 MDECK_MENU_OVERLAY=1 MDECK_MENU_KEYPIPE=/tmp/menu-keys2 timeout 10 /tmp/mdeck-menu)" = back ] ||
+  fail "mdeck-menu stayed open after the key pipe closed"
 # the on-screen keyboard starts on q: q, w, capitals, W; Y types a space, B deletes it, L1 opens the symbols (")" where w was)
 kb() { MDECK_MENU_OUT=/tmp/menu.ppm MDECK_MENU_KEYS="$1" timeout 10 /tmp/mdeck-menu -k -t Test "${@:2}" </dev/null; }
 [ "$(kb "a right a x a y b lb a start")" = "qwW)" ] || fail "keyboard typed '$(kb "a right a x a y b lb a start")', want qwW)"

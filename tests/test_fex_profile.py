@@ -31,7 +31,8 @@ class FexProfileTest(unittest.TestCase):
         self.run_tool("set", "100", "performance")
         self.assertEqual(self.run_tool("get", "100"), "performance")
         self.assertEqual(self.run_tool("get", "200"), "balanced")
-        config = json.load(open(self.run_tool("path", "100")))["Config"]
+        with open(self.run_tool("path", "100")) as f:
+            config = json.load(f)["Config"]
         self.assertEqual(config["TSOEnabled"], "0")
         self.run_tool("set", "100", "global")
         self.assertEqual(self.run_tool("path", "100"), os.path.join(self.dir, "global.json"))

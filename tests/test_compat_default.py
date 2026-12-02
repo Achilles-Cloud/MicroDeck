@@ -151,6 +151,9 @@ class PressInstallTest(unittest.TestCase):
     def setUp(self):
         self.mod = helpers.load("compat_default", "usr", "local", "bin", "mdeck-compat-default")
         self.calls = []
+        # the module's time is the shared time module: put sleep back, or every later test's waits return at once
+        sleep = self.mod.time.sleep
+        self.addCleanup(setattr, self.mod.time, "sleep", sleep)
         self.mod.time.sleep = lambda s: None
 
     def stub(self, replies):

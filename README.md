@@ -75,12 +75,16 @@ Installed v0.7.x updaters cannot see v0.8.0 or later (the project moved): write 
 - **Boot menu:** every boot starts with a short menu on the panel, about 10 s after power-on and before Steam or anything heavy loads (a 10 second
   countdown, then Steam starts by itself). Press any button to stay
   in it: Steam or desktop mode, Wi-Fi (scan and join, with an on-screen keyboard: A types, B deletes, Y space, X capitals, L1/R1 symbols,
-  Start done), gamescope or Xorg, sleep, GPU Direct3D and its ARM64EC build, USB debugging, SSH, network info, update check, restart and power off,
+  Start done), gamescope or Xorg, FEX settings for all games, sleep, GPU Direct3D and its ARM64EC build, USB debugging, SSH, network info, update
+  check, restart and power off,
   all with the d-pad and A. Until Steam is
   installed and while there is no network, the menu stays open on Wi-Fi instead of counting down.
   `PREFLIGHT=0` in `/etc/steam-session.conf` turns it off.
 - **Games:** Direct3D 9, 10 and 11 run on the GPU (a Vulkan driver and DXVK download on the first start), so many titles are playable. Memory is the
   limit for big ones. See [docs/games.md](docs/games.md) for what runs.
+- **FEX per game:** x86 code runs through FEX. On a game's page in Steam (or while it runs), press Select and Start together for its FEX
+  setting: the global one, FEX's own defaults, or a preset from Stability (safest) to Extreme (fastest, breaks some games). It applies from the
+  game's next start. The boot menu sets the global one.
 
 ## More
 

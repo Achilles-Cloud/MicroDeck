@@ -54,6 +54,20 @@ and `mdeck eval 'SteamClient.Apps.RunGame("<appid>","",-1,100)'`; the wrapper lo
   the DLLs in the Proton tool's `dxvk-sarek/` and exports `PROTON_DXVK_SAREK=1`, `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`, `VK_DRIVER_FILES` and
   `PRESSURE_VESSEL_FILESYSTEMS_RO` to Steam. The pack also makes DXVK the default for Direct3D 9 games (`PROTON_USE_WINED3D` defaults to 0 while it is installed): Geometry Wars on the GPU runs about 5 times as fast as on WineD3D. The PanVK library links `libxcb-keysyms`, which images before v0.9.5 lack: `steam-session-prep` installs `libxcb-keysyms1` with apt when the network is up, and `run-steam.sh` leaves the pack off until `ldconfig` shows it (pressure-vessel cannot find a library next to the driver, so bundling it did not work). `GPU_D3D=0` in `/etc/steam-session.conf` turns it all off.
 
+## FEX settings per game (2026-12-02)
+- Presets (`/usr/local/share/mdeck/fex-presets.json`, after DroidDeck's): FEX default, Stability, Compatibility, Balanced, Performance, Extreme. They
+  differ in x86 memory-order emulation (TSO: on is safe and slow on the A53), x87 precision, multiblock and, for Extreme, self-modifying-code checks off.
+- The choice is stored per game and globally (`mdeck-fex-profile`, in `~/.config/mdeck/fex`) and applied at launch as `FEX_*` variables, by
+  `mdeck-fex` for Linux games and by the patched Proton (`mdeck-patch-proton`) for Windows games. Variables are what Valve's FEX build applies:
+  `FEXGetConfig` showed TSO follow `FEX_TSOENABLED` but not a `FEX_APP_CONFIG` file. A `FEX_*` variable set by hand (launch options, `GAME_ENV`) wins.
+- Picking: the boot menu cycles the global preset; Select + Start over Steam opens the game's list (`mdeck-fex-overlay`). InputPlumber detects
+  the combo itself (intercept mode Pass) and, while the list is open, sends every press over D-Bus instead of to Steam (mode Always); the list is a
+  gamescope external overlay (`mdeck-menu` with `MDECK_MENU_OVERLAY=1`). About 1.4 s from the combo to the list, most of it one query to Steam's UI.
+- Steam's own per-game "ARM Translation Memory Ordering" (TSO) setting under Properties > Performance does not reach this setup's FEX: with it
+  forced off, the game saw no TSO setting at all. Its other group, "Override ARM Translation Options", only shows on the Steam Frame.
+- Checked on the RG40XX-H: Hotline Miami got exactly its preset's six `FEX_*` values; killing the overlay with its list open closed the list and
+  gave the pad back to Steam at once; a restarted InputPlumber is armed again within about 4 s.
+
 ## Which Proton a game gets (2026-11-29)
 - Steam picks Valve's own "Proton 11.0 (ARM64)" for a Windows game that has no entry in `CompatToolMapping`, whatever the global default says. That build has none
   of this session's patches (LSE emulation, the GPU Direct3D pack): Castle Crashers ran DXVK 2.7 and found no usable GPU there. `mdeck-compat-default --seed`, run before
