@@ -18,29 +18,29 @@ if [ ! -b "$data" ]; then
   start=$(( $1 + $2 ))
   total=$(( $(blockdev --getsz "$disk") ))
   if [ "$start" -gt 0 ] && [ $(( total - start )) -gt 2097152 ]; then
-    found=no
-    if blkid -p -O $(( start * 512 )) -o export "$disk" 2>/dev/null | grep -qxE 'LABEL=(microdeck-data|sxxdata)'; then
-      blkid -p -O $(( start * 512 )) -o export "$disk" | grep -qx 'TYPE=ext4' && found=yes
-    fi
     echo "start=$start, type=83" | sfdisk --append --no-reread -q "$disk"
     partx -u "$disk" 2>/dev/null || partprobe "$disk" 2>/dev/null
     # the node appears when udev has processed the new partition, which is slow on a busy or emulated system
     udevadm settle --timeout=20 2>/dev/null
     for i in $(seq 1 40); do [ -b "$data" ] && break; sleep 1; done
-    if [ -b "$data" ]; then
-      if [ "$found" = yes ]; then
-        # the old filesystem may be smaller than a bigger card's partition: grow it to fit
-        e2fsck -p -f "$data" ; resize2fs "$data" || true
-        echo "firstboot: reusing the existing data partition"
-      else
-        mkfs.ext4 -F -q -L microdeck-data -m 1 "$data" && {
-          mkdir -p /mnt/microdeck-data && mount "$data" /mnt/microdeck-data && cp -a /home/. /mnt/microdeck-data/ && umount /mnt/microdeck-data
-        }
-        echo "firstboot: created a new data partition"
-      fi
-      mount /home || mount "$data" /home
-    fi
   fi
+fi
+
+# The filesystem is checked apart from the partition entry: a first boot cut off while formatting (a flat battery) leaves the entry
+# without one. Our ext4 data filesystem is always kept; anything else there is formatted.
+if [ -b "$data" ] && ! mountpoint -q /home; then
+  if blkid -p -o export "$data" 2>/dev/null | grep -qx 'TYPE=ext4' && blkid -p -o export "$data" | grep -qxE 'LABEL=(microdeck-data|sxxdata)'; then
+    # the old filesystem may be smaller than a bigger card's partition: grow it to fit
+    e2fsck -p -f "$data" ; resize2fs "$data" || true
+    echo "firstboot: reusing the existing data partition"
+  else
+    # nodiscard: discarding a large card first takes long enough for an impatient power-off to cut the format short
+    mkfs.ext4 -F -q -E nodiscard -L microdeck-data -m 1 "$data" && {
+      mkdir -p /mnt/microdeck-data && mount "$data" /mnt/microdeck-data && cp -a /home/. /mnt/microdeck-data/ && umount /mnt/microdeck-data
+    }
+    echo "firstboot: created a new data partition"
+  fi
+  mount /home || mount "$data" /home
 fi
 
 # A data partition from before the rename keeps its bookkeeping and host keys in /home/.sxx. The initramfs moves it when it can see the
@@ -56,4 +56,5 @@ else
   mkdir -p $hk && chmod 700 /home/.mdeck $hk && cp -a /etc/ssh/ssh_host_* $hk/
 fi
 mkdir -p /var/log/journal && systemd-tmpfiles --create --prefix /var/log/journal
-touch /var/lib/firstboot.done
+# done only once /home is on the data partition (or the card has no room for one), so a cut-off first boot is finished at the next
+if mountpoint -q /home || [ ! -b "$data" ]; then touch /var/lib/firstboot.done; fi
