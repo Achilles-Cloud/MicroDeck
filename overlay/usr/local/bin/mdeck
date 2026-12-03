@@ -239,14 +239,73 @@ UI_PERF_JS = """;(function(){
   if (document.head) watch(); else document.addEventListener("DOMContentLoaded", function () { add(); watch(); });
 })()""" % json.dumps(UI_PERF_CSS)
 
+# While Steam downloads, Big Picture moved at 0.3-2 frames/s on 1 GB (the download's decompression, writes and memory leave the UI paged
+# out); throttling it to 0.5-1 MB/s did not help, pausing it did: 11 frames/s half a minute later (docs/findings.md). So downloads pause
+# at the first button press and continue 30 s after the last, with Steam's own pause. Left alone: a download the user resumed, any
+# download while the Downloads page shows, and anything paused before. A pause left behind (Steam restarted meanwhile) is undone at the
+# next start. Runs where Steam's stores are, the shared context; elsewhere it gives up after two minutes. DOWNLOAD_PAUSE_ON_INPUT=0 in
+# /etc/steam-session.conf turns it off.
+DOWNLOAD_PAUSE_JS = """;(function(){
+  if (window.__mdeckDlPause) return;
+  window.__mdeckDlPause = 1;
+  var IDLE = 30000, KEY = "mdeckDownloadsPaused", last = 0, ours = false, sawPaused = false, left = false, tries = 0;
+  function overview() { var o = downloadsStore.m_DownloadOverview; return o && o.get ? o.get("0") : null; }
+  function downloadsPage() { return location.pathname.indexOf("/downloads") >= 0; }
+  function enable(on) {
+    SteamClient.Downloads.EnableAllDownloads(on, "0");
+    ours = !on; sawPaused = false;
+    try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, "1"); } catch (e) {}
+  }
+  function start() {
+    if (!window.downloadsStore || !window.SteamClient || !overview()) {
+      if (++tries < 120) setTimeout(start, 1000);
+      return;
+    }
+    var flag = null;
+    try { flag = localStorage.getItem(KEY); } catch (e) {}
+    if (flag) enable(true);
+    SteamClient.Input.RegisterForControllerInputMessages(function () {
+      last = Date.now();
+      var o = overview();
+      if (!o || !o.update_appid) { left = false; return; }
+      if (ours || left || o.paused || !(o.update_network_bytes_per_second > 0) || downloadsPage()) return;
+      enable(false);
+    });
+    // Called by mdeck ui-fixes every few seconds: this hidden context's own timers ran minutes late (Chromium's background budget).
+    // Under load Steam reports the pause tens of seconds late, so the user counts as having resumed only once it showed and went away.
+    window.__mdeckDlPauseTick = function () {
+      if (!ours) return "";
+      var o = overview();
+      if (o && o.paused) sawPaused = true;
+      if (sawPaused && o && !o.paused) {
+        ours = false; left = true;
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        return "left to the user";
+      }
+      if (Date.now() - last > IDLE || downloadsPage()) { enable(true); return "resumed"; }
+      return "paused";
+    };
+  }
+  start();
+})()"""
+DOWNLOAD_PAUSE_TICK_JS = "window.__mdeckDlPauseTick ? window.__mdeckDlPauseTick() : ''"
+
+
+def ui_fixes_sources():
+    """Separate scripts, so one that throws in a page cannot keep the others from running."""
+    return ([UI_FIXES_JS] + ([] if conf("UI_BLUR") == "1" else [UI_PERF_JS])
+            + ([] if conf("DOWNLOAD_PAUSE_ON_INPUT") == "0" else [DOWNLOAD_PAUSE_JS]))
+
 
 def ui_fixes_session(target):
     """One DevTools connection per page: scripts registered for new documents last only as long as it stays open."""
     ws = WebSocket(target["webSocketDebuggerUrl"], 30)
-    source = UI_FIXES_JS + ("" if conf("UI_BLUR") == "1" else UI_PERF_JS)
     try:
-        ws.send(json.dumps({"id": 1, "method": "Page.addScriptToEvaluateOnNewDocument", "params": {"source": source}}))
-        ws.send(json.dumps({"id": 2, "method": "Runtime.evaluate", "params": {"expression": source}}))
+        # without the Page domain enabled the scripts did not reach the document a reload of the shared context (RestartJSContext) makes
+        ws.send(json.dumps({"id": 0, "method": "Page.enable"}))
+        for i, source in enumerate(ui_fixes_sources()):
+            ws.send(json.dumps({"id": 10 + 2 * i, "method": "Page.addScriptToEvaluateOnNewDocument", "params": {"source": source}}))
+            ws.send(json.dumps({"id": 11 + 2 * i, "method": "Runtime.evaluate", "params": {"expression": source}}))
         ws.s.settimeout(None)
         while True:
             ws.recv()
@@ -294,6 +353,16 @@ def login_retry(strikes):
     return 0
 
 
+def download_pause_tick():
+    try:
+        r = cdp_eval(DOWNLOAD_PAUSE_TICK_JS, "SharedJSContext", 10)
+    except (OSError, ValueError, SystemExit):
+        return None
+    if r in ("resumed", "left to the user"):
+        print("mdeck ui-fixes: downloads %s" % r, flush=True)
+    return r
+
+
 def ui_fixes():
     import threading
     if not conf("CDP_PORT").isdigit():
@@ -320,6 +389,8 @@ def ui_fixes():
         n += 1
         if n % 5 == 0:
             strikes = login_retry(strikes)
+        if n % 2 == 0 and conf("DOWNLOAD_PAUSE_ON_INPUT") != "0":
+            download_pause_tick()
         time.sleep(3)
 
 

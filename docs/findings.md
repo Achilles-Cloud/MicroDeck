@@ -871,3 +871,23 @@ Big Picture's home, 30 s of D-pad presses (`fpscount`): 8.8 frames/s online and 
 - Steam's own limit helps some: at 1 MB/s (`download_throttle_rate` 8000, field 8012 of `CMsgClientSettings`, settable through
   `SteamClient.Settings.SetSetting`) 5.5 frames/s, against 2.7-2.9 unlimited.
 - The handler cannot be throttled from outside: Steam registers a bound function and keeps no handle to unregister it.
+
+#### Downloads pause while the buttons are in use (2026-12-03)
+Rate limits measured again in one session, quiet idle 6.8-7.2 frames/s: unlimited (about 3 MB/s) 0.3-2.0, 1 MB/s 4.2-5.5, 0.5 MB/s
+3.4-5.2. Limiting on input instead (Steam's own limit, set while buttons are pressed during a download): 1.0-2.3 against 1.9 without.
+A paused download (`SteamClient.Downloads.EnableAllDownloads(false, "0")`, what Steam's own Pause calls; `PauseAppUpdate(appid)` did
+not stop it) gave 3.9-4.4 frames/s in the first 30 s and 8.8-12 in the next. Delivering the download overview to the UI at most every
+2 s (a wrapper around `RegisterForDownloadOverview` installed before Steam's own registration) took 196 updates down to 37 but left
+Big Picture at 1.5 frames/s.
+
+So `mdeck ui-fixes` pauses downloads at the first button press during a download and continues them 30 s after the last
+(`DOWNLOAD_PAUSE_ON_INPUT=0` turns it off). With a 6.7 GB download running: 7.7 frames/s in the first 30 s, 12.0 in the next, and the
+download continued 38 s after the last press. Not paused: on the Downloads page, a download the user resumed, anything already
+paused. Three things the device showed on the way:
+- The shared context's timers ran minutes late (a 3 s timeout fired after 10 s; a 5 s interval did not fire for minutes): Chromium's
+  budget for a busy hidden page. The resume is driven from the daemon, which calls the script every 6 s.
+- Under load Steam reported the pause 10 s and more after it took effect. A check that read "not paused 10 s later" as the user
+  resuming left the download paused for good; the user counts only once the pause has shown and then gone.
+- `ui-fixes` never reached the shared context before: its script for new documents needs `Page.enable` to land after a
+  `RestartJSContext`, and one script that threw (the animation rules run at document start) kept the next from running, so each is
+  now registered on its own.
