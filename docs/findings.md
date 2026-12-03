@@ -839,3 +839,35 @@ half speed. Its colours stayed 8-bit (no RGBA4444 banding in the background grad
   Valve's code; no switch sizes it.
 - LIMBO aborted inside the game twice in about 25 launches (`std::logic_error: basic_string::_S_construct null not valid`, about 40 s
   after launch, Steam offline), both with the texture limit above. Eight launches with a backtrace shim did not reproduce it.
+
+### Big Picture on its sign-in page after a start with a slow network (2026-12-02)
+Steam signs in about a minute after it starts. On two of fourteen boots of the RG40XX-H the network was not there yet: once Wi-Fi joined
+only after 109 s, once it joined at 19 s but the IPv4 lease came at 470 s (NetworkManager calls the device activated on IPv6 alone).
+The client then logs `LogonFailure No Connection`, tries an offline sign-in (`LogOnOffline`), and the network arriving seconds later
+breaks that too: the UI gets login state 1 with result 130 and shows Steam's full sign-in page, QR code and all, while the client
+connects and logs on by itself. Nothing brings the UI back: not `GoOnline`, `StartLogin`, going offline and online, nor
+`SteamClient.Browser.RestartJSContext()`. `SteamClient.User.RestartAsCurrentUser()` does, in about 95 s.
+
+`mdeck ui-fixes` now checks every 15 s and makes that restart itself when the UI shows a failed sign-in (state 1, result not 0 or 1)
+with a saved account, NetworkManager reports full connectivity and no game runs, twice in a row; at most once per boot
+(`/run/mdeck-login-retry`). On the device, with the failed state set by hand: the restart came 38 s later and the library was back
+2 minutes after that. With Wi-Fi off from the start, Steam signs in offline cleanly; the failure needs the network to arrive in the
+seconds of its offline fallback.
+
+### Controls during a Steam download (2026-12-02)
+Big Picture's home, 30 s of D-pad presses (`fpscount`): 8.8 frames/s online and idle, 0.2-3 frames/s while Steam downloads, with
+12-47 s of IO stall and 5-14 s of memory stall per 30 s (`/proc/pressure`). Twice the MGLRU guard killed Big Picture's renderer
+(250 MB resident), which reloads the UI.
+
+- The renderer holds about 120 MB of live JavaScript heap online (85 MB offline after a boot, up to 223 MB after hours). Steam's
+  download overview arrives 3.7 times a second; its handler alone takes 10 % of the UI's main thread, garbage collection 21 %, with a
+  full "reduce" mark-compact every 1.7-7 s. Each touches the whole heap, so it stays resident (270-290 MB during a download, 110-170 MB
+  idle) and everything else is paged out and read back from the card.
+- Tried, no better within the noise: the download threads at `SCHED_IDLE` and idle IO priority (their buffered writes are flushed by
+  kernel threads anyway); `vm.swappiness` 60 or 100 instead of 180; BFQ; 256 KB requests instead of 4 MB (`max_sectors_kb`); the
+  kernel's writeback throttling (`CONFIG_BLK_WBT`, built and tested on the device, on against off in the same boot); V8's
+  `--heap-growing-percent=50 --no-memory-reducer`. The IO stalls are page-ins under memory pressure, not writes queued ahead of reads:
+  they stay at 17-23 s per 30 s with only 3 MB/s written.
+- Steam's own limit helps some: at 1 MB/s (`download_throttle_rate` 8000, field 8012 of `CMsgClientSettings`, settable through
+  `SteamClient.Settings.SetSetting`) 5.5 frames/s, against 2.7-2.9 unlimited.
+- The handler cannot be throttled from outside: Steam registers a bound function and keeps no handle to unregister it.

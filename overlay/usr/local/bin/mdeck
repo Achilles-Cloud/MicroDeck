@@ -254,6 +254,46 @@ def ui_fixes_session(target):
         ws.s.close()
 
 
+# Steam signs in about a minute after it starts. When the network is not up yet (a late Wi-Fi association, a DHCP lease minutes late) the
+# client falls back to an offline sign-in that fails, and Big Picture stays on its sign-in page although the client connects by itself
+# moments later: it looks signed out. Restarting as the saved user signs in properly. Done once the network is up, never while a game
+# runs, and at most once per boot, so a network that comes and goes cannot make Steam restart again and again.
+LOGIN_STATE_JS = """(function(){
+  if (typeof loginStore === "undefined") return "";
+  return [loginStore.m_eLoginState, loginStore.m_eLoginResult, (loginStore.m_vecLoginUsers || []).length].join(",");
+})()"""
+LOGIN_RETRY_FLAG = os.environ.get("MDECK_LOGIN_RETRY_FLAG", "/run/mdeck-login-retry")
+
+
+def online():
+    out = subprocess.run(["nmcli", "-t", "-f", "STATE", "general"], capture_output=True, text=True).stdout
+    return out.strip() == "connected"
+
+
+def game_running():
+    return subprocess.run(["pgrep", "-f", "reaper SteamLaunch"], capture_output=True).returncode == 0
+
+
+def login_retry(strikes):
+    """One check; returns the number of checks in a row that found a failed sign-in while online."""
+    if os.path.exists(LOGIN_RETRY_FLAG):
+        return 0
+    try:
+        state, result, users = (int(x) for x in str(cdp_eval(LOGIN_STATE_JS, "SharedJSContext", 10)).split(","))
+    except (OSError, ValueError, SystemExit):
+        return 0
+    # state 1 is signed out; result 1 is OK and 0 none, so a sign-out the user chose is left alone
+    if state != 1 or result in (0, 1) or users == 0 or not online() or game_running():
+        return 0
+    if strikes < 1:
+        return strikes + 1
+    open(LOGIN_RETRY_FLAG, "w").close()
+    print("mdeck ui-fixes: Steam's sign-in failed (result %d) and the network is up: restarting Steam as the saved user" % result,
+          flush=True)
+    cdp_eval("SteamClient.User.RestartAsCurrentUser()", "SharedJSContext", 10)
+    return 0
+
+
 def ui_fixes():
     import threading
     if not conf("CDP_PORT").isdigit():
@@ -268,6 +308,7 @@ def ui_fixes():
         finally:
             active.discard(t["id"])
 
+    strikes, n = 0, 0
     while True:
         try:
             for t in targets():
@@ -276,6 +317,9 @@ def ui_fixes():
                     threading.Thread(target=run, args=(t,), daemon=True).start()
         except (OSError, ValueError, SystemExit):
             pass
+        n += 1
+        if n % 5 == 0:
+            strikes = login_retry(strikes)
         time.sleep(3)
 
 
