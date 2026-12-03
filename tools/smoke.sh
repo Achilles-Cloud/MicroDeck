@@ -28,7 +28,7 @@ check steam-ui       "mdeck eval '$Q_ROUTE'" '^/routes/'
 check gamescope-mode "mdeck eval 'String(!SteamUIStore.WindowStore.GamepadUIMainWindowInstance.BUseSeparateOverlayWindows())'" '^true$'
 # mdeck-focus runs in the Xorg session only; under gamescope, gamescope itself focuses Steam and games
 check focus-daemon   'pgrep -x gamescope-wl >/dev/null && echo "769 (gamescope session)" || { pgrep -x mdeck-focus >/dev/null && runuser -u steam -- env DISPLAY=:0 XAUTHORITY=/home/steam/.Xauthority xprop -root GAMESCOPE_FOCUSABLE_APPS; }' '769'
-check memory-guards  'systemctl is-active earlyoom reach-guard | sort -u; cat /sys/kernel/mm/lru_gen/min_ttl_ms' '^500$'
+check memory-guards  'systemctl is-active earlyoom reach-guard | sort -u; cat /sys/kernel/mm/lru_gen/min_ttl_ms' '^1000$'
 tools/dev.sh sh 'systemctl start mdeck-vpad; sleep 2' >/dev/null 2>&1   # dev-mode only service; releases leave it off
 before=$(tools/dev.sh sh "mdeck eval -t 'Steam Big Picture Mode' '$Q_FOCUS'" 2>&1)
 tools/dev.sh sh 'mdeck pad down wait:600' >/dev/null 2>&1

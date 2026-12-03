@@ -798,22 +798,28 @@ LIMBO's GPU memory is uncompressed `GL_LUMINANCE8_ALPHA8` textures with full mip
 about 150 smaller ones. The game asks for that format itself (disassembly of its upload: RGBA8, RGB8, LA8, RGB10_A2, R8 and RG8, no
 compressed formats). Before uploading, it creates a 4096x4096 `GL_PROXY_TEXTURE_2D` to see whether such a texture is possible.
 
-- Mesa's `limit_max_texture_size=2048` (`/usr/share/drirc.d/90-mdeck.conf`, which matches the guest's executable name under FEX) makes
-  that probe fail, and LIMBO loads 2048 textures instead: 138 MB of GPU memory instead of 194.
-- The MGLRU thrash guard at `min_ttl_ms=1000` still killed it from kswapd during the level load with about 95 MB available. At 500 ms
-  it played on in all three runs, the longest 150 s past the load. Memory stalls (`/proc/pressure/memory` full avg10) stayed at
-  0.3-8 %, with stretches of 10-20 % while loading and once for half a minute later.
-- Without the texture limit and with the guard off, it survived but thrashed: 14-28 % full stall for over a minute.
-- `mdeck-memhog` (at oom_score_adj 300; Steam starts games at 900) is ended in 8-10 s at 500 ms and 7-9 s at 1000 ms. sshd's banner was never more
-  than 1.1 s late at either. At 300 ms it took 11-12 s and the banner was up to 10 s late.
-- Castle Crashers is still killed at 500 ms, about 15 s after it appears (300 MB unevictable, 260 MB of zram). A Mesa GL option does
-  not reach its Direct3D path (DXVK on PanVK).
+- Tried and reverted (PR #22, undone by #24): Mesa's `limit_max_texture_size=2048` for LIMBO with the thrash guard at 500 ms. LIMBO
+  does not fall back to smaller textures: the 4096 ones simply fail (`GL_INVALID_VALUE`, seen with `MESA_DEBUG=1`), and its 4096x4096
+  probe for `GL_RGB10_A2` fails too, so it takes its render targets for unsupported and creates them with a pixel format its GL
+  renderer lacks (`glTexImage2D` with `GL_NONE`). Every draw then fails with `GL_INVALID_FRAMEBUFFER_OPERATION`: the screen is black
+  apart from the film grain. The lower GPU memory (138 MB) was those missing textures. Without the limit the forest renders (keyboard
+  input through `xdotool windowfocus ... key`, as the virtual pad does not reach the game).
+- LIMBO as it ships does not fit next to Steam in 1 GB: at 500 ms the guard killed it about a minute into its first level, at 1000 ms
+  during the load, and with the guard off it thrashed at 14-28 % full stall (`/proc/pressure/memory`) for over a minute. Its own x86
+  heap is about 200 MB (a 134 MB brk heap and a 63 MB mapping, from `/proc/<pid>/smaps` below 2^47), its GPU buffers 194 MB, FEX
+  itself about 40 MB.
+- `mdeck-memhog` (at oom_score_adj 300; Steam starts games at 900) is ended in 8-10 s at 500 ms and 7-9 s at 1000 ms. sshd's banner was
+  never more than 1.1 s late at either. At 300 ms it took 11-12 s and the banner was up to 10 s late.
 - Not the cause: the Mali-G31 decodes BC1-BC7, ETC2 and ASTC itself. Panfrost lacks only LATC, which Mesa then decompresses to
   L8/L8A8, but no game here uses LATC.
+- Recompressing zram pages 30 s after their last use (`echo 30 > /sys/block/zram0/idle` every 10 s) instead of the 60 s two-phase
+  loop: zram RAM in game 249 MB against 255-267, for twice the service's CPU. Not kept. In game the ratio is low because of the game's
+  own data (LIMBO: 150-240 MB swapped, up to 83 MB of it incompressible), not because Steam's pages wait for recompression.
 
 ### Steam's web helper while a game runs (2026-12-02)
 Fresh boot per run, then Big Picture's home settled for 150 s, 30 s of D-pad navigation (`tools/fpscount.c` on the Big Picture window),
-and LIMBO 60 s after it started (thrash guard at 500 ms, LIMBO at 2048 textures):
+and LIMBO 60 s after it started (thrash guard at 500 ms and LIMBO at 2048 textures then, which kept it alive without its largest
+textures and render targets; see above):
 
 | `WEBHELPER_EXTRA_ARGS` | navigating | web helper GPU in game | web helper PSS + swap in game | zram RAM in game | MemAvailable in game |
 | --- | --- | --- | --- | --- | --- |
@@ -831,5 +837,5 @@ half speed. Its colours stayed 8-bit (no RGBA4444 banding in the background grad
   1 GB at 3.7:1 until `mdeck-zram-recompress` reaches it, and its GPU buffers.
 - The browser process keeps a 1280x800 scanout, colour and depth buffer (12 MB, the Steam Deck's resolution) on a 640x480 panel. That is
   Valve's code; no switch sizes it.
-- The first LIMBO launch after one of the boots aborted inside the game (`std::logic_error: basic_string::_S_construct null not valid`
-  right after `SteamAPI_Init`, Steam offline). Not memory: three launches right after on the same boot ran.
+- LIMBO aborted inside the game twice in about 25 launches (`std::logic_error: basic_string::_S_construct null not valid`, about 40 s
+  after launch, Steam offline), both with the texture limit above. Eight launches with a backtrace shim did not reproduce it.
