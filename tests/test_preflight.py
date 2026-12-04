@@ -26,7 +26,8 @@ class PreflightTest(unittest.TestCase):
         self.script_file = os.path.join(self.root, "choices")
         self.calls = os.path.join(self.root, "calls")
         # wait screens (-w) take no answer; the others answer the next line of the script
-        self.write("mdeck-menu", "#!/bin/sh\ncase \" $* \" in *\" -w \"*) exit 0;; esac\ncase \" $* \" in *\" -k \"*) ;; *) cat >>" + self.calls + ".items;; esac\n"
+        self.write("mdeck-menu", "#!/bin/sh\n[ \"$1\" = -r ] && { wc -l <" + self.calls + ".menu >>" + self.calls + ".restore; exit 0; }\n"
+                   "case \" $* \" in *\" -w \"*) exit 0;; esac\ncase \" $* \" in *\" -k \"*) ;; *) cat >>" + self.calls + ".items;; esac\n"
                    "read c <" + self.script_file + "\nsed -i 1d " + self.script_file + "\nprintf '%s\\n' \"$*\" >>" + self.calls + ".menu\necho \"$c\"\n")
         self.nm_state = os.path.join(self.root, "nm-state")
         with open(self.nm_state, "w") as f:
@@ -74,6 +75,10 @@ class PreflightTest(unittest.TestCase):
         result = self.run_preflight(["steam"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "mdeck", "session")))
+
+    def test_the_console_is_given_back_once_after_the_last_screen(self):
+        self.run_preflight(["gpu", "blur", "steam"])
+        self.assertEqual(open(self.calls + ".restore").read().split(), ["3"])
 
     def test_preflight_off_skips_the_menu(self):
         result = self.run_preflight(["desktop"], conf_extra="PREFLIGHT=0\n")
