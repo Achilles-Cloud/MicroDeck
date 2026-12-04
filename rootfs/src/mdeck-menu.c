@@ -38,6 +38,7 @@
 #include <linux/input.h>
 #include <poll.h>
 #include <stdint.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,6 +69,26 @@ static long now_ms(void)
 }
 
 static int bit(const unsigned char *bits, int n) { return bits[n / 8] >> (n % 8) & 1; }
+
+/* fb_open puts the active VT in graphics mode. Restore it before the next
+ * session takes the display; some H700 display drivers otherwise keep the
+ * console blank when Xorg or gamescope starts after the preflight menu. */
+static int console_tty = -1;
+
+static void restore_console(void)
+{
+    if (console_tty >= 0) {
+        ioctl(console_tty, KDSETMODE, KD_TEXT);
+        close(console_tty);
+        console_tty = -1;
+    }
+}
+
+static void restore_console_signal(int sig)
+{
+    restore_console();
+    _exit(128 + sig);
+}
 
 /* ---- input ---- */
 
@@ -307,8 +328,18 @@ static int fb_open(struct ui *u)
     u->map += var.yoffset * (fix.line_length / 4) + var.xoffset;
     u->pw = var.xres, u->ph = var.yres, u->pitch = fix.line_length / 4;
     // the console's text and cursor stay off the screen (kernel messages included) until the session takes the display
-    int tty = open("/dev/tty0", O_RDWR | O_CLOEXEC);
-    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS), close(tty);
+    console_tty = open("/dev/tty0", O_RDWR | O_CLOEXEC);
+    if (console_tty >= 0) {
+        if (ioctl(console_tty, KDSETMODE, KD_GRAPHICS)) {
+            close(console_tty);
+            console_tty = -1;
+        } else {
+            atexit(restore_console);
+            signal(SIGINT, restore_console_signal);
+            signal(SIGTERM, restore_console_signal);
+            signal(SIGHUP, restore_console_signal);
+        }
+    }
     return 0;
 }
 
