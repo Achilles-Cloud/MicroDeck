@@ -18,7 +18,9 @@
  *
  * It draws on the framebuffer console (/dev/fb0), which keeps the picture between one screen and the next, turned by the panel's KMS
  * "panel orientation" property (MDECK_ROTATE=normal|left|right|inverted overrides it); the console is put in graphics mode so that kernel
- * messages do not draw over it. It runs as root before the session. MDECK_MENU_OUT=FILE draws into FILE (a 640x480 PPM) instead (tests).
+ * messages do not draw over it, and stays so after the menu exits, so nothing shows between one screen and the next. mdeck-menu -r puts
+ * it back in text mode: the preflight runs it when it is done, as some displays (RG35XX Pro) stay black when the session starts on a
+ * console left in graphics mode. It runs as root before the session. MDECK_MENU_OUT=FILE draws into FILE (a 640x480 PPM) instead (tests).
  * The pad is read straight from evdev; keyboards work the same way (arrows, Enter, Backspace, Esc). MDECK_MENU_KEYS="right a start" plays
  * those presses before reading any device (tests).
  *
@@ -68,6 +70,15 @@ static long now_ms(void)
 }
 
 static int bit(const unsigned char *bits, int n) { return bits[n / 8] >> (n % 8) & 1; }
+
+static int console_mode(int mode)
+{
+    int tty = open("/dev/tty0", O_RDWR | O_CLOEXEC);
+    if (tty < 0) return -1;
+    int r = ioctl(tty, KDSETMODE, mode);
+    close(tty);
+    return r;
+}
 
 /* ---- input ---- */
 
@@ -307,8 +318,8 @@ static int fb_open(struct ui *u)
     u->map += var.yoffset * (fix.line_length / 4) + var.xoffset;
     u->pw = var.xres, u->ph = var.yres, u->pitch = fix.line_length / 4;
     // the console's text and cursor stay off the screen (kernel messages included) until the session takes the display
-    int tty = open("/dev/tty0", O_RDWR | O_CLOEXEC);
-    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS), close(tty);
+    // and stay so between screens: mdeck-menu -r gives the console back once the last one is done
+    console_mode(KD_GRAPHICS);
     return 0;
 }
 
@@ -739,6 +750,7 @@ int main(int argc, char **argv)
     const char *title = "MicroDeck", *msgfile = NULL;
     int seconds = 0, def = 0, first = -1, keyboard = 0, mask = 0, wait = 0;
     for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "-r")) return console_mode(KD_TEXT) ? 1 : 0;
         if (!strcmp(argv[i], "-k")) keyboard = 1;
         else if (!strcmp(argv[i], "-w")) wait = 1;
         else if (!strcmp(argv[i], "-p")) mask = 1;
